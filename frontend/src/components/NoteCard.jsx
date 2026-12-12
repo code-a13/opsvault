@@ -100,7 +100,7 @@ function renderFormattedLine(line, idx, onCopyToken) {
   );
 }
 
-export default function NoteCard({ note, index, onSave, onDelete, onNotify }) {
+export default function NoteCard({ note, index, onSave, onDelete, onNotify, onRequirePassword }) {
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(note.content);
   const [saving, setSaving] = useState(false);
@@ -166,17 +166,21 @@ export default function NoteCard({ note, index, onSave, onDelete, onNotify }) {
             <button
               type="button"
               className="btn-xs"
-              onClick={() => {
-                setDraft(note.content);
-                setIsEditing(true);
-              }}
+              onClick={() =>
+                onRequirePassword(`Edit Note ${index + 1}`, () => {
+                  setDraft(note.content);
+                  setIsEditing(true);
+                })
+              }
             >
               Edit
             </button>
             <button
               type="button"
               className="btn-xs danger"
-              onClick={() => onDelete(note.id)}
+              onClick={() =>
+                onRequirePassword(`Delete Note ${index + 1}`, () => onDelete(note.id), true)
+              }
             >
               Delete
             </button>

@@ -10,37 +10,33 @@ export default function IssuesWorkspace({
   onSelectIssue,
   onQueriesChanged,
   onError,
-  onNotify
+  onNotify,
+  onRequirePassword
 }) {
   const [issues, setIssues] = useState([]);
   const [detail, setDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
-  // Instant sidebar filter & collapsible forms
   const [filterText, setFilterText] = useState('');
   const [showNewIssue, setShowNewIssue] = useState(false);
   const [showAddQuery, setShowAddQuery] = useState(false);
   const [showAddNote, setShowAddNote] = useState(false);
 
-  // Draggable sidebar splitter width
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(localStorage.getItem('opsvault_sidebar_w'));
     return saved >= 250 && saved <= 520 ? saved : 340;
   });
   const [isResizing, setIsResizing] = useState(false);
 
-  // New Issue form
   const [accountName, setAccountName] = useState('');
   const [issueName, setIssueName] = useState('');
   const [savingIssue, setSavingIssue] = useState(false);
 
-  // Inline Issue Edit
   const [editingIssue, setEditingIssue] = useState(false);
   const [editAccName, setEditAccName] = useState('');
   const [editIssName, setEditIssName] = useState('');
   const [editIssDate, setEditIssDate] = useState('');
 
-  // Query state & drag-and-drop reorder
   const [queryTitle, setQueryTitle] = useState('');
   const [querySql, setQuerySql] = useState('');
   const [savingQuery, setSavingQuery] = useState(false);
@@ -53,11 +49,9 @@ export default function IssuesWorkspace({
   const [draggedQueryId, setDraggedQueryId] = useState(null);
   const [dragOverQueryId, setDragOverQueryId] = useState(null);
 
-  // New Note state
   const [noteContent, setNoteContent] = useState('');
   const [savingNote, setSavingNote] = useState(false);
 
-  // In-memory cache for instant switching between issues
   const detailCacheRef = useRef(new Map());
 
   function startSidebarResize(e) {
@@ -195,7 +189,6 @@ export default function IssuesWorkspace({
   }
 
   async function handleDeleteIssue(id) {
-    if (!confirm('Delete this issue and all attached queries/notes?')) return;
     try {
       await issuesApi.deleteIssue(id);
       detailCacheRef.current.delete(id);
@@ -544,18 +537,26 @@ export default function IssuesWorkspace({
                 <div className="row-gap shrink-0">
                   <button
                     className="btn btn-secondary btn-sm"
-                    onClick={() => {
-                      setEditAccName(detail.accountName);
-                      setEditIssName(detail.issueName);
-                      setEditIssDate(detail.issueDate);
-                      setEditingIssue(true);
-                    }}
+                    onClick={() =>
+                      onRequirePassword('Edit Issue', () => {
+                        setEditAccName(detail.accountName);
+                        setEditIssName(detail.issueName);
+                        setEditIssDate(detail.issueDate);
+                        setEditingIssue(true);
+                      })
+                    }
                   >
                     Edit
                   </button>
                   <button
                     className="btn btn-danger btn-sm"
-                    onClick={() => handleDeleteIssue(detail.id)}
+                    onClick={() =>
+                      onRequirePassword(
+                        'Delete Issue & All Attached Queries/Notes',
+                        () => handleDeleteIssue(detail.id),
+                        true
+                      )
+                    }
                   >
                     Delete Issue
                   </button>
@@ -681,17 +682,25 @@ export default function IssuesWorkspace({
                             </button>
                             <button
                               className="btn-xs"
-                              onClick={() => {
-                                setEditingQueryId(q.id);
-                                setEditQueryTitle(q.title);
-                                setEditQuerySql(q.sqlText);
-                              }}
+                              onClick={() =>
+                                onRequirePassword('Edit SQL Query', () => {
+                                  setEditingQueryId(q.id);
+                                  setEditQueryTitle(q.title);
+                                  setEditQuerySql(q.sqlText);
+                                })
+                              }
                             >
                               Edit
                             </button>
                             <button
                               className="btn-xs danger"
-                              onClick={() => handleDeleteQuery(q.id)}
+                              onClick={() =>
+                                onRequirePassword(
+                                  'Delete SQL Query',
+                                  () => handleDeleteQuery(q.id),
+                                  true
+                                )
+                              }
                             >
                               Delete
                             </button>
@@ -774,6 +783,7 @@ export default function IssuesWorkspace({
                     onSave={handleSaveNoteEdit}
                     onDelete={handleDeleteNote}
                     onNotify={onNotify}
+                    onRequirePassword={onRequirePassword}
                   />
                 ))}
               </div>

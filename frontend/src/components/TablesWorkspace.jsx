@@ -8,7 +8,7 @@ const RELATION_FILTERS = [
   { key: 'N_TO_N', label: 'N to N' }
 ];
 
-export default function TablesWorkspace({ moduleId, onError, onNotify }) {
+export default function TablesWorkspace({ moduleId, onError, onNotify, onRequirePassword }) {
   const [tables, setTables] = useState([]);
   const [allTables, setAllTables] = useState([]);
   const [mappings, setMappings] = useState([]);
@@ -16,18 +16,15 @@ export default function TablesWorkspace({ moduleId, onError, onNotify }) {
   const [selectedTableId, setSelectedTableId] = useState(null);
   const [tableSearch, setTableSearch] = useState('');
 
-  // Drag table onto another table to link them
   const [dragTableId, setDragTableId] = useState(null);
   const [dropTableId, setDropTableId] = useState(null);
 
-  // Add / Edit Table form
   const [showTableForm, setShowTableForm] = useState(false);
   const [editingTableId, setEditingTableId] = useState(null);
   const [tableName, setTableName] = useState('');
   const [columnsText, setColumnsText] = useState('');
   const [description, setDescription] = useState('');
 
-  // Add Mapping form
   const [showMapForm, setShowMapForm] = useState(false);
   const [sourceTableId, setSourceTableId] = useState('');
   const [targetTableId, setTargetTableId] = useState('');
@@ -112,7 +109,6 @@ export default function TablesWorkspace({ moduleId, onError, onNotify }) {
   }
 
   async function handleDeleteTable(id) {
-    if (!confirm('Delete this table and its mappings?')) return;
     try {
       await tablesApi.deleteTable(id);
       onNotify?.('Table deleted');
@@ -353,7 +349,7 @@ export default function TablesWorkspace({ moduleId, onError, onNotify }) {
                     className="btn-xs"
                     onClick={(e) => {
                       e.stopPropagation();
-                      openEditTableForm(t);
+                      onRequirePassword(`Edit Table "${t.tableName}"`, () => openEditTableForm(t));
                     }}
                   >
                     Edit
@@ -362,7 +358,11 @@ export default function TablesWorkspace({ moduleId, onError, onNotify }) {
                     className="btn-xs danger"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleDeleteTable(t.id);
+                      onRequirePassword(
+                        `Delete Table "${t.tableName}"`,
+                        () => handleDeleteTable(t.id),
+                        true
+                      );
                     }}
                   >
                     Delete
@@ -408,7 +408,16 @@ export default function TablesWorkspace({ moduleId, onError, onNotify }) {
               <code className="inline-code">{m.joinColumn}</code>
               {m.notes && <div className="muted small" style={{ marginTop: 4 }}>{m.notes}</div>}
             </div>
-            <button className="btn-xs danger" onClick={() => handleDeleteMapping(m.id)}>
+            <button
+              className="btn-xs danger"
+              onClick={() =>
+                onRequirePassword(
+                  'Delete Table Mapping',
+                  () => handleDeleteMapping(m.id),
+                  true
+                )
+              }
+            >
               Delete
             </button>
           </div>

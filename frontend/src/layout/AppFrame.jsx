@@ -7,6 +7,7 @@ import InnerHeader from './InnerHeader.jsx';
 import IssuesWorkspace from '../components/IssuesWorkspace.jsx';
 import TablesWorkspace from '../components/TablesWorkspace.jsx';
 import SearchResultsPanel from '../components/SearchResultsPanel.jsx';
+import PasswordModal from '../components/PasswordModal.jsx';
 
 export default function AppFrame() {
   const [modules, setModules] = useState([]);
@@ -23,11 +24,16 @@ export default function AppFrame() {
   const [newModDesc, setNewModDesc] = useState('');
   const [creatingModule, setCreatingModule] = useState(false);
 
+  const [authPrompt, setAuthPrompt] = useState(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
 
   const notify = useCallback((message) => {
     setToast(message);
+  }, []);
+
+  const requirePassword = useCallback((title, onConfirm, isDanger = false) => {
+    setAuthPrompt({ title, onConfirm, isDanger });
   }, []);
 
   useEffect(() => {
@@ -192,6 +198,8 @@ export default function AppFrame() {
         </div>
       )}
 
+      <PasswordModal prompt={authPrompt} onClose={() => setAuthPrompt(null)} />
+
       {searchResults && (
         <SearchResultsPanel
           query={searchQuery}
@@ -227,12 +235,14 @@ export default function AppFrame() {
             onQueriesChanged={() => loadModuleQueries(selectedModuleId)}
             onError={setError}
             onNotify={notify}
+            onRequirePassword={requirePassword}
           />
         ) : (
           <TablesWorkspace
             moduleId={selectedModuleId}
             onError={setError}
             onNotify={notify}
+            onRequirePassword={requirePassword}
           />
         )}
       </div>
