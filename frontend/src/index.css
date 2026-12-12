@@ -646,3 +646,222 @@ html, body, #root {
 .muted { color: var(--muted); }
 .small { font-size: 12.5px; }
 .tiny { font-size: 11.5px; }
+
+/* Structured Issue Notes Cards */
+.notes-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.issue-note-card {
+  border: 1px solid var(--border);
+  border-left: 3px solid #6366f1;
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+.issue-note-card:hover {
+  border-color: var(--border-strong);
+  border-left-color: #4f46e5;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+.issue-note-card.editing {
+  border-color: var(--primary);
+  border-left-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+}
+
+.issue-note-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.note-badge {
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 5px;
+  letter-spacing: 0.04em;
+}
+.note-date {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.issue-note-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #ffffff;
+}
+
+.note-para {
+  margin: 0;
+  font-size: 13.8px;
+  line-height: 1.6;
+  color: #1e293b;
+}
+
+.note-spacer {
+  height: 6px;
+}
+
+.note-subheading {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.note-num-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #f8fafc;
+  border: 1px solid #f1f5f9;
+}
+.note-num-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+.note-num-text {
+  font-size: 13.8px;
+  line-height: 1.5;
+  color: var(--text);
+  padding-top: 1px;
+}
+
+.note-strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.note-tilde-sep {
+  margin: 0 7px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+.note-muted-inline {
+  color: #475569;
+  font-weight: 500;
+}
+
+.note-bullet-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding-left: 6px;
+}
+.note-bullet-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6366f1;
+  margin-top: 8px;
+}
+.note-bullet-text {
+  font-size: 13.8px;
+  line-height: 1.55;
+  color: #1e293b;
+}
+
+.note-kv-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 3px 10px 3px 34px;
+  font-size: 13.5px;
+}
+.note-kv-key {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.note-kv-val {
+  color: var(--text);
+  font-size: 13.5px;
+}
+.note-kv-chip {
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f172a;
+  background: #f1f5f9;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 8px;
+  cursor: pointer;
+  transition: all 0.12s var(--ease);
+}
+.note-kv-chip:hover {
+  background: var(--primary-soft);
+  border-color: #93c5fd;
+  color: var(--primary);
+}
+.note-link {
+  color: var(--primary);
+  text-decoration: none;
+  word-break: break-all;
+}
+.note-link:hover {
+  text-decoration: underline;
+}
+
+.issue-note-editor {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #ffffff;
+}
+.note-textarea {
+  width: 100%;
+  min-height: 140px;
+  resize: vertical;
+  line-height: 1.6;
+  font-size: 13.5px;
+  padding: 11px 12px;
+}
+.issue-note-editor-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.notes-empty {
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  padding: 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface-subtle);
+}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { issuesApi } from '../api/issuesApi.js';
 import { formatSql } from '../utils/sqlFormat.js';
 import SqlCodeBlock from './SqlCodeBlock.jsx';
+import NoteCard from './NoteCard.jsx';
 
 export default function IssuesWorkspace({
   moduleId,
@@ -52,16 +53,13 @@ export default function IssuesWorkspace({
   const [draggedQueryId, setDraggedQueryId] = useState(null);
   const [dragOverQueryId, setDragOverQueryId] = useState(null);
 
-  // Notes state
+  // New Note state
   const [noteContent, setNoteContent] = useState('');
   const [savingNote, setSavingNote] = useState(false);
-  const [editingNoteId, setEditingNoteId] = useState(null);
-  const [editNoteContent, setEditNoteContent] = useState('');
 
   // In-memory cache for instant switching between issues
   const detailCacheRef = useRef(new Map());
 
-  // Sidebar drag resize handler
   function startSidebarResize(e) {
     e.preventDefault();
     setIsResizing(true);
@@ -108,7 +106,6 @@ export default function IssuesWorkspace({
     }
     setEditingIssue(false);
     setEditingQueryId(null);
-    setEditingNoteId(null);
 
     const cached = detailCacheRef.current.get(id);
     if (cached) {
@@ -299,7 +296,6 @@ export default function IssuesWorkspace({
     }
   }
 
-  // Drag-and-drop query reordering with PostgreSQL persistence
   async function handleDropQuery(targetId) {
     if (!draggedQueryId || draggedQueryId === targetId || !detail) {
       setDraggedQueryId(null);
@@ -366,21 +362,21 @@ export default function IssuesWorkspace({
     }
   }
 
-  async function handleSaveNoteEdit(id) {
+  async function handleSaveNoteEdit(id, content) {
     try {
       const updated = await issuesApi.updateNote(id, {
         moduleId,
         issueId: detail.id,
-        content: editNoteContent
+        content
       });
       updateDetailAndCache((prev) => ({
         ...prev,
         notes: prev.notes.map((n) => (n.id === id ? updated : n))
       }));
-      setEditingNoteId(null);
       onNotify?.('Note updated');
     } catch (e) {
       onError(e.message);
+      throw e;
     }
   }
 
@@ -758,7 +754,7 @@ export default function IssuesWorkspace({
             <section className="section-block">
               <div className="section-head">
                 <div className="row-gap">
-                  <h3>Notes</h3>
+                  <h3>Notes &amp; Steps</h3>
                   <span className="count-pill">{detail.notes.length}</span>
                 </div>
                 <button
@@ -769,88 +765,69 @@ export default function IssuesWorkspace({
                 </button>
               </div>
 
-              {detail.notes.map((n) => (
-                <div key={n.id} className="note-card">
-                  {editingNoteId === n.id ? (
-                    <div className="stack">
-                      <textarea
-                        rows={3}
-                        value={editNoteContent}
-                        onChange={(e) => setEditNoteContent(e.target.value)}
-                      />
-                      <div className="row-gap" style={{ justifyContent: 'flex-end' }}>
-                        <button
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => setEditingNoteId(null)}
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          className="btn btn-primary btn-sm"
-                          onClick={() => handleSaveNoteEdit(n.id)}
-                        >
-                          Save
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="row-between" style={{ alignItems: 'flex-start' }}>
-                      <p className="note-text">{n.content}</p>
-                      <div className="row-gap shrink-0">
-                        <button
-                          className="btn-xs"
-                          onClick={() => {
-                            navigator.clipboard.writeText(n.content);
-                            onNotify?.('Note copied');
-                          }}
-                        >
-                          Copy
-                        </button>
-                        <button
-                          className="btn-xs"
-                          onClick={() => {
-                            setEditingNoteId(n.id);
-                            setEditNoteContent(n.content);
-                          }}
-                        >
-                          Edit
-                        </button>
-                        <button className="btn-xs danger" onClick={() => handleDeleteNote(n.id)}>
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+              <div className="notes-stack">
+                {detail.notes.map((n, idx) => (
+                  <NoteCard
+                    key={n.id}
+                    note={n}
+                    index={idx}
+                    onSave={handleSaveNoteEdit}
+                    onDelete={handleDeleteNote}
+                    onNotify={onNotify}
+                  />
+                ))}
+              </div>
 
               {!showAddNote && detail.notes.length === 0 && (
-                <p className="muted small">
-                  No notes yet—click <strong>+ Add Note</strong> to save root cause or verification steps.
-                </p>
+                <div className="notes-empty">
+                  <p className="muted small" style={{ margin: 0 }}>
+                    No notes yet—add clearinghouse rules, default payer IDs, or fix steps.
+                  </p>
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setShowAddNote(true)}
+                  >
+                    + Add First Note
+                  </button>
+                </div>
               )}
 
               {showAddNote && (
                 <form className="card-form" onSubmit={handleAddNote}>
-                  <h4>+ Add Note</h4>
+                  <div className="row-between">
+                    <h4>+ Add Note</h4>
+                    <span className="muted tiny">
+                      Tip: Numbered items (1) ...), bullets (- ...), and Key: Value auto-format
+                    </span>
+                  </div>
                   <textarea
-                    rows={3}
-                    placeholder="Root cause, clearinghouse portal step, or client update..."
+                    autoFocus
+                    className="note-textarea"
+                    rows={6}
+                    placeholder={'Example:\n1) Etactics ~ Portal verification\nDefault payerId: 87726\n\n2) CMS(Medicare) ~ Direct portal\nDefault payerId: CMSEL'}
                     value={noteContent}
                     onChange={(e) => setNoteContent(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                        handleAddNote(e);
+                      }
+                    }}
                     required
                   />
-                  <div className="row-gap" style={{ justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setShowAddNote(false)}
-                    >
-                      Cancel
-                    </button>
-                    <button type="submit" className="btn btn-primary btn-sm" disabled={savingNote}>
-                      {savingNote ? 'Saving...' : 'Save Note'}
-                    </button>
+                  <div className="row-between">
+                    <span className="muted tiny">Ctrl+Enter to save</span>
+                    <div className="row-gap">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setShowAddNote(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={savingNote}>
+                        {savingNote ? 'Saving...' : 'Save Note'}
+                      </button>
+                    </div>
                   </div>
                 </form>
               )}
