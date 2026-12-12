@@ -24,6 +24,11 @@ export default function AppFrame() {
   const [newModDesc, setNewModDesc] = useState('');
   const [creatingModule, setCreatingModule] = useState(false);
 
+  const [showEditModule, setShowEditModule] = useState(false);
+  const [editModName, setEditModName] = useState('');
+  const [editModDesc, setEditModDesc] = useState('');
+  const [savingModule, setSavingModule] = useState(false);
+
   const [authPrompt, setAuthPrompt] = useState(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -107,6 +112,59 @@ export default function AppFrame() {
     } finally {
       setCreatingModule(false);
     }
+  }
+
+  function handleOpenEditModule() {
+    if (!activeModule) return;
+    requirePassword(`Edit Module "${activeModule.name}"`, () => {
+      setEditModName(activeModule.name);
+      setEditModDesc(activeModule.description || '');
+      setShowEditModule(true);
+    });
+  }
+
+  async function handleUpdateModule(e) {
+    e.preventDefault();
+    if (!activeModule || !editModName.trim() || savingModule) return;
+    setSavingModule(true);
+    try {
+      const updated = await modulesApi.updateModule(activeModule.id, {
+        name: editModName.trim(),
+        description: editModDesc.trim()
+      });
+      setModules((prev) =>
+        prev
+          .map((m) => (m.id === updated.id ? updated : m))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setShowEditModule(false);
+      notify(`Module "${updated.name}" updated`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSavingModule(false);
+    }
+  }
+
+  function handleRequestDeleteModule() {
+    if (!activeModule) return;
+    requirePassword(
+      `Delete Module "${activeModule.name}"`,
+      async () => {
+        try {
+          const deletedName = activeModule.name;
+          await modulesApi.deleteModule(activeModule.id);
+          const list = await modulesApi.getModules();
+          setModules(list);
+          setSelectedModuleId(list[0]?.id ?? null);
+          setSelectedIssueId(null);
+          notify(`Module "${deletedName}" deleted`);
+        } catch (e) {
+          setError(e.message);
+        }
+      },
+      true
+    );
   }
 
   async function handleCreateStandaloneQuery(title, sqlText) {
@@ -198,6 +256,42 @@ export default function AppFrame() {
         </div>
       )}
 
+      {showEditModule && (
+        <div className="modal-backdrop" onClick={() => setShowEditModule(false)}>
+          <form
+            className="modal-card"
+            onSubmit={handleUpdateModule}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>Edit Module</h3>
+            <input
+              autoFocus
+              placeholder="Module name"
+              value={editModName}
+              onChange={(e) => setEditModName(e.target.value)}
+              required
+            />
+            <input
+              placeholder="Description (optional)"
+              value={editModDesc}
+              onChange={(e) => setEditModDesc(e.target.value)}
+            />
+            <div className="row-gap" style={{ justifyContent: 'flex-end', marginTop: 4 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowEditModule(false)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={savingModule}>
+                {savingModule ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <PasswordModal prompt={authPrompt} onClose={() => setAuthPrompt(null)} />
 
       {searchResults && (
@@ -218,6 +312,8 @@ export default function AppFrame() {
           activeModule={activeModule}
           activeView={activeView}
           onSwitchView={setActiveView}
+          onEditModule={handleOpenEditModule}
+          onDeleteModule={handleRequestDeleteModule}
         />
 
         {!selectedModuleId ? (
