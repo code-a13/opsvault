@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { modulesApi } from '../api/modulesApi.js';
 import { issuesApi } from '../api/issuesApi.js';
 import { searchApi } from '../api/searchApi.js';
@@ -21,7 +21,20 @@ export default function AppFrame() {
   const [showNewModule, setShowNewModule] = useState(false);
   const [newModName, setNewModName] = useState('');
   const [newModDesc, setNewModDesc] = useState('');
+  const [creatingModule, setCreatingModule] = useState(false);
+
   const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
+
+  const notify = useCallback((message) => {
+    setToast(message);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(''), 2200);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   async function loadModules(selectId = null) {
     try {
@@ -65,20 +78,28 @@ export default function AppFrame() {
       } catch (e) {
         setError(e.message);
       }
-    }, 250);
+    }, 220);
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
   async function handleCreateModule(e) {
     e.preventDefault();
+    if (!newModName.trim() || creatingModule) return;
+    setCreatingModule(true);
     try {
-      const created = await modulesApi.createModule({ name: newModName, description: newModDesc });
+      const created = await modulesApi.createModule({
+        name: newModName.trim(),
+        description: newModDesc.trim()
+      });
       setNewModName('');
       setNewModDesc('');
       setShowNewModule(false);
       await loadModules(created.id);
+      notify(`Module "${created.name}" created`);
     } catch (e) {
       setError(e.message);
+    } finally {
+      setCreatingModule(false);
     }
   }
 
@@ -123,20 +144,28 @@ export default function AppFrame() {
         onSearchChange={setSearchQuery}
         onJumpToIssue={handleJumpToIssue}
         onCreateStandaloneQuery={handleCreateStandaloneQuery}
+        onNotify={notify}
       />
 
       {error && (
         <div className="error-banner">
           <span>{error}</span>
-          <button className="btn-link" onClick={() => setError('')}>Dismiss</button>
+          <button className="btn-link" onClick={() => setError('')}>
+            Dismiss
+          </button>
         </div>
       )}
 
       {showNewModule && (
-        <div className="modal-backdrop">
-          <form className="modal-card" onSubmit={handleCreateModule}>
+        <div className="modal-backdrop" onClick={() => setShowNewModule(false)}>
+          <form
+            className="modal-card"
+            onSubmit={handleCreateModule}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3>Create New Module</h3>
             <input
+              autoFocus
               placeholder="Module name (e.g. Eligibility, Claims)"
               value={newModName}
               onChange={(e) => setNewModName(e.target.value)}
@@ -147,10 +176,16 @@ export default function AppFrame() {
               value={newModDesc}
               onChange={(e) => setNewModDesc(e.target.value)}
             />
-            <div className="row-gap">
-              <button type="submit" className="btn btn-primary">Create</button>
-              <button type="button" className="btn btn-secondary" onClick={() => setShowNewModule(false)}>
+            <div className="row-gap" style={{ justifyContent: 'flex-end', marginTop: 4 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowNewModule(false)}
+              >
                 Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={creatingModule}>
+                {creatingModule ? 'Creating...' : 'Create Module'}
               </button>
             </div>
           </form>
@@ -179,7 +214,7 @@ export default function AppFrame() {
 
         {!selectedModuleId ? (
           <div className="empty-state">
-            <p>Start by creating your first module (e.g., Eligibility or Claims).</p>
+            <p className="muted">Start by creating your first module (e.g., Eligibility or Claims).</p>
             <button className="btn btn-primary" onClick={() => setShowNewModule(true)}>
               + Create First Module
             </button>
@@ -191,11 +226,18 @@ export default function AppFrame() {
             onSelectIssue={setSelectedIssueId}
             onQueriesChanged={() => loadModuleQueries(selectedModuleId)}
             onError={setError}
+            onNotify={notify}
           />
         ) : (
-          <TablesWorkspace moduleId={selectedModuleId} onError={setError} />
+          <TablesWorkspace
+            moduleId={selectedModuleId}
+            onError={setError}
+            onNotify={notify}
+          />
         )}
       </div>
+
+      {toast && <div className="toast-pill">{toast}</div>}
     </div>
   );
 }

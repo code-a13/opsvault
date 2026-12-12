@@ -8,18 +8,26 @@ const RELATION_FILTERS = [
   { key: 'N_TO_N', label: 'N to N' }
 ];
 
-export default function TablesWorkspace({ moduleId, onError }) {
+export default function TablesWorkspace({ moduleId, onError, onNotify }) {
   const [tables, setTables] = useState([]);
   const [allTables, setAllTables] = useState([]);
   const [mappings, setMappings] = useState([]);
   const [relationFilter, setRelationFilter] = useState('');
   const [selectedTableId, setSelectedTableId] = useState(null);
+  const [tableSearch, setTableSearch] = useState('');
 
+  // Drag table onto another table to link them
+  const [dragTableId, setDragTableId] = useState(null);
+  const [dropTableId, setDropTableId] = useState(null);
+
+  // Add / Edit Table form
   const [showTableForm, setShowTableForm] = useState(false);
+  const [editingTableId, setEditingTableId] = useState(null);
   const [tableName, setTableName] = useState('');
   const [columnsText, setColumnsText] = useState('');
   const [description, setDescription] = useState('');
 
+  // Add Mapping form
   const [showMapForm, setShowMapForm] = useState(false);
   const [sourceTableId, setSourceTableId] = useState('');
   const [targetTableId, setTargetTableId] = useState('');
@@ -66,10 +74,33 @@ export default function TablesWorkspace({ moduleId, onError }) {
     return ids;
   }, [mappings, selectedTableId, relationFilter]);
 
-  async function handleCreateTable(e) {
+  function openNewTableForm() {
+    setEditingTableId(null);
+    setTableName('');
+    setColumnsText('');
+    setDescription('');
+    setShowTableForm(true);
+  }
+
+  function openEditTableForm(t) {
+    setEditingTableId(t.id);
+    setTableName(t.tableName);
+    setColumnsText(t.columnsText || '');
+    setDescription(t.description || '');
+    setShowTableForm(true);
+  }
+
+  async function handleSaveTable(e) {
     e.preventDefault();
     try {
-      await tablesApi.createTable({ moduleId, tableName, columnsText, description });
+      if (editingTableId) {
+        await tablesApi.updateTable(editingTableId, { moduleId, tableName, columnsText, description });
+        onNotify?.('Table updated');
+      } else {
+        await tablesApi.createTable({ moduleId, tableName, columnsText, description });
+        onNotify?.('Table added');
+      }
+      setEditingTableId(null);
       setTableName('');
       setColumnsText('');
       setDescription('');
@@ -84,6 +115,7 @@ export default function TablesWorkspace({ moduleId, onError }) {
     if (!confirm('Delete this table and its mappings?')) return;
     try {
       await tablesApi.deleteTable(id);
+      onNotify?.('Table deleted');
       loadData();
     } catch (e) {
       onError(e.message);
@@ -103,6 +135,7 @@ export default function TablesWorkspace({ moduleId, onError }) {
       setJoinColumn('');
       setNotes('');
       setShowMapForm(false);
+      onNotify?.('Mapping created');
       loadData();
     } catch (e) {
       onError(e.message);
@@ -112,11 +145,36 @@ export default function TablesWorkspace({ moduleId, onError }) {
   async function handleDeleteMapping(id) {
     try {
       await tablesApi.deleteMapping(id);
+      onNotify?.('Mapping deleted');
       loadData();
     } catch (e) {
       onError(e.message);
     }
   }
+
+  function handleDropTableOnTable(targetId) {
+    if (!dragTableId || dragTableId === targetId) {
+      setDragTableId(null);
+      setDropTableId(null);
+      return;
+    }
+    setSourceTableId(String(dragTableId));
+    setTargetTableId(String(targetId));
+    setShowMapForm(true);
+    setDragTableId(null);
+    setDropTableId(null);
+    onNotify?.('Tables linked in form—enter join column to save');
+  }
+
+  const visibleTables = tables.filter((t) => {
+    if (!tableSearch.trim()) return true;
+    const kw = tableSearch.toLowerCase();
+    return (
+      t.tableName.toLowerCase().includes(kw) ||
+      (t.columnsText || '').toLowerCase().includes(kw) ||
+      (t.description || '').toLowerCase().includes(kw)
+    );
+  });
 
   return (
     <div className="tables-workspace">
@@ -131,29 +189,43 @@ export default function TablesWorkspace({ moduleId, onError }) {
               {f.label}
             </button>
           ))}
+          <input
+            className="toolbar-search"
+            placeholder="Filter tables or columns..."
+            value={tableSearch}
+            onChange={(e) => setTableSearch(e.target.value)}
+          />
         </div>
         <div className="row-gap">
-          <button className="btn btn-secondary" onClick={() => setShowTableForm((v) => !v)}>
-            + Add Table
+          <span className="muted tiny">Tip: Drag a table onto another to map</span>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => (showTableForm ? setShowTableForm(false) : openNewTableForm())}
+          >
+            {showTableForm ? 'Close' : '+ Add Table'}
           </button>
-          <button className="btn btn-primary" onClick={() => setShowMapForm((v) => !v)}>
-            + Add Mapping
+          <button
+            className="btn btn-primary btn-sm"
+            onClick={() => setShowMapForm((v) => !v)}
+          >
+            {showMapForm ? 'Close' : '+ Add Mapping'}
           </button>
         </div>
       </div>
 
       {showTableForm && (
-        <form className="card-form inline-box" onSubmit={handleCreateTable}>
-          <h4>New Database Table</h4>
+        <form className="card-form" onSubmit={handleSaveTable}>
+          <h4>{editingTableId ? 'Edit Database Table' : 'New Database Table'}</h4>
           <input
-            placeholder="Table name (e.g. patient_registration)"
+            placeholder="Table name (e.g. patient_ins_detail)"
             value={tableName}
             onChange={(e) => setTableName(e.target.value)}
             required
           />
           <textarea
             rows={4}
-            placeholder="One column per line (e.g.&#10;patient_id PK&#10;payer_id FK&#10;status)"
+            className="sql-textarea"
+            placeholder={'One column per line (e.g.\npatient_ins_detail_patientinsuranceid PK\npatient_ins_detail_insaddressid FK)'}
             value={columnsText}
             onChange={(e) => setColumnsText(e.target.value)}
           />
@@ -162,24 +234,47 @@ export default function TablesWorkspace({ moduleId, onError }) {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
-          <button className="btn btn-primary" type="submit">Save Table</button>
+          <div className="row-gap" style={{ justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setShowTableForm(false)}
+            >
+              Cancel
+            </button>
+            <button className="btn btn-primary btn-sm" type="submit">
+              {editingTableId ? 'Update Table' : 'Save Table'}
+            </button>
+          </div>
         </form>
       )}
 
       {showMapForm && (
-        <form className="card-form inline-box" onSubmit={handleCreateMapping}>
+        <form className="card-form" onSubmit={handleCreateMapping}>
           <h4>New Table Relationship (Cross-Module Supported)</h4>
           <div className="grid-2">
-            <select value={sourceTableId} onChange={(e) => setSourceTableId(e.target.value)} required>
+            <select
+              value={sourceTableId}
+              onChange={(e) => setSourceTableId(e.target.value)}
+              required
+            >
               <option value="">Source Table...</option>
               {allTables.map((t) => (
-                <option key={t.id} value={t.id}>[{t.moduleName}] {t.tableName}</option>
+                <option key={t.id} value={t.id}>
+                  [{t.moduleName}] {t.tableName}
+                </option>
               ))}
             </select>
-            <select value={targetTableId} onChange={(e) => setTargetTableId(e.target.value)} required>
+            <select
+              value={targetTableId}
+              onChange={(e) => setTargetTableId(e.target.value)}
+              required
+            >
               <option value="">Target Table...</option>
               {allTables.map((t) => (
-                <option key={t.id} value={t.id}>[{t.moduleName}] {t.tableName}</option>
+                <option key={t.id} value={t.id}>
+                  [{t.moduleName}] {t.tableName}
+                </option>
               ))}
             </select>
           </div>
@@ -190,7 +285,7 @@ export default function TablesWorkspace({ moduleId, onError }) {
               <option value="N_TO_N">N to N</option>
             </select>
             <input
-              placeholder="Join column (e.g. patient_id = service_detail.patient_id)"
+              placeholder="Join column (e.g. ins_comp_addr_id = patient_ins_detail_insaddressid)"
               value={joinColumn}
               onChange={(e) => setJoinColumn(e.target.value)}
               required
@@ -201,57 +296,126 @@ export default function TablesWorkspace({ moduleId, onError }) {
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
-          <button className="btn btn-primary" type="submit">Save Mapping</button>
+          <div className="row-gap" style={{ justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setShowMapForm(false)}
+            >
+              Cancel
+            </button>
+            <button className="btn btn-primary btn-sm" type="submit">
+              Save Mapping
+            </button>
+          </div>
         </form>
       )}
 
       <div className="table-grid">
-        {tables.map((t) => {
+        {visibleTables.map((t) => {
           const isSelected = selectedTableId === t.id;
           const isHighlighted = highlightedTableIds.has(t.id);
+          const isDropTarget = dropTableId === t.id && dragTableId !== t.id;
           return (
             <div
               key={t.id}
-              className={`table-card ${isSelected ? 'selected' : ''} ${isHighlighted ? 'highlighted' : ''}`}
+              draggable
+              onDragStart={() => setDragTableId(t.id)}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dropTableId !== t.id) setDropTableId(t.id);
+              }}
+              onDragLeave={() => {
+                if (dropTableId === t.id) setDropTableId(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                handleDropTableOnTable(t.id);
+              }}
+              onDragEnd={() => {
+                setDragTableId(null);
+                setDropTableId(null);
+              }}
+              className={`table-card ${isSelected ? 'selected' : ''} ${
+                isHighlighted ? 'highlighted' : ''
+              } ${isDropTarget ? 'drag-over' : ''}`}
               onClick={() => setSelectedTableId(isSelected ? null : t.id)}
             >
               <div className="row-between">
-                <h4>{t.tableName}</h4>
-                <button
-                  className="btn-xs danger"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDeleteTable(t.id);
-                  }}
-                >Delete</button>
+                <div className="row-gap min-w-0">
+                  <span className="drag-handle" title="Drag onto another table to map">
+                    ⋮⋮
+                  </span>
+                  <h4 className="truncate">{t.tableName}</h4>
+                </div>
+                <div className="row-gap shrink-0">
+                  <button
+                    className="btn-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openEditTableForm(t);
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    className="btn-xs danger"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteTable(t.id);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
-              {t.description && <p className="muted small">{t.description}</p>}
+              {t.description && <p className="muted small" style={{ margin: '6px 0 0' }}>{t.description}</p>}
               <ul className="col-list">
-                {t.columnsText.split('\n').filter(Boolean).map((col, idx) => (
-                  <li key={idx}>{col}</li>
-                ))}
+                {t.columnsText
+                  .split('\n')
+                  .filter(Boolean)
+                  .map((col, idx) => (
+                    <li key={idx}>{col}</li>
+                  ))}
               </ul>
             </div>
           );
         })}
-        {tables.length === 0 && <p className="muted">No tables documented in this module yet.</p>}
+        {visibleTables.length === 0 && (
+          <p className="muted small">No tables documented in this module yet.</p>
+        )}
       </div>
 
       <section className="section-block">
-        <h3>Mappings ({mappings.length})</h3>
+        <div className="section-head">
+          <div className="row-gap">
+            <h3>Mappings</h3>
+            <span className="count-pill">{mappings.length}</span>
+          </div>
+        </div>
         {mappings.map((m) => (
-          <div key={m.id} className="sub-card row-between">
+          <div key={m.id} className="note-card row-between">
             <div>
               <span className="badge">{m.relationType.replace(/_/g, ' ')}</span>{' '}
-              <strong>[{m.sourceModuleName}] {m.sourceTableName}</strong> →{' '}
-              <strong>[{m.targetModuleName}] {m.targetTableName}</strong>
-              <span className="muted"> • ON {m.joinColumn}</span>
-              {m.notes && <div className="muted small">{m.notes}</div>}
+              <strong>
+                [{m.sourceModuleName}] {m.sourceTableName}
+              </strong>{' '}
+              →{' '}
+              <strong>
+                [{m.targetModuleName}] {m.targetTableName}
+              </strong>
+              <span className="muted"> • ON </span>
+              <code className="inline-code">{m.joinColumn}</code>
+              {m.notes && <div className="muted small" style={{ marginTop: 4 }}>{m.notes}</div>}
             </div>
-            <button className="btn-xs danger" onClick={() => handleDeleteMapping(m.id)}>Delete</button>
+            <button className="btn-xs danger" onClick={() => handleDeleteMapping(m.id)}>
+              Delete
+            </button>
           </div>
         ))}
-        {mappings.length === 0 && <p className="muted">No relationships match the current filter.</p>}
+        {mappings.length === 0 && (
+          <p className="muted small">No relationships match the current filter.</p>
+        )}
       </section>
     </div>
   );
