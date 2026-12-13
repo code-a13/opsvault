@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { issuesApi } from '../api/issuesApi.js';
 import { formatSql } from '../utils/sqlFormat.js';
+import { countUnfilledVars, extractSqlVars, resolveSqlVars } from '../utils/sqlVars.js';
 import { NOTE_COLORS, getNoteMeta, htmlToPlainText } from '../utils/noteMeta.js';
 import SqlCodeBlock from './SqlCodeBlock.jsx';
+import QueryVarBar from './QueryVarBar.jsx';
+import QuerySqlEditor from './QuerySqlEditor.jsx';
 import NoteCard from './NoteCard.jsx';
 import NoteEditor from './NoteEditor.jsx';
 
@@ -39,6 +42,7 @@ export default function IssuesWorkspace({
   const [editIssName, setEditIssName] = useState('');
   const [editIssDate, setEditIssDate] = useState('');
 
+  // Queries + Fill & Copy dynamic values per query
   const [queryTitle, setQueryTitle] = useState('');
   const [querySql, setQuerySql] = useState('');
   const [savingQuery, setSavingQuery] = useState(false);
@@ -47,6 +51,7 @@ export default function IssuesWorkspace({
   const [editQuerySql, setEditQuerySql] = useState('');
   const [wrappedMap, setWrappedMap] = useState({});
   const [copiedId, setCopiedId] = useState(null);
+  const [varValuesByQuery, setVarValuesByQuery] = useState({});
 
   const [draggedQueryId, setDraggedQueryId] = useState(null);
   const [dragOverQueryId, setDragOverQueryId] = useState(null);
@@ -211,10 +216,24 @@ export default function IssuesWorkspace({
     }
   }
 
-  // --- Queries ---
+  // --- Queries & Fill-and-Copy ---
 
-  async function handleAddQuery(e) {
-    e.preventDefault();
+  function setQueryVarValue(queryId, key, value) {
+    setVarValuesByQuery((prev) => ({
+      ...prev,
+      [queryId]: { ...(prev[queryId] || {}), [key]: value }
+    }));
+  }
+
+  function clearQueryVars(queryId) {
+    setVarValuesByQuery((prev) => {
+      const next = { ...prev };
+      delete next[queryId];
+      return next;
+    });
+  }
+
+  async function handleAddQuery() {
     if (!detail || !queryTitle.trim() || !querySql.trim() || savingQuery) return;
     setSavingQuery(true);
     try {
@@ -239,6 +258,7 @@ export default function IssuesWorkspace({
   }
 
   async function handleSaveQueryEdit(id) {
+    if (!editQueryTitle.trim() || !editQuerySql.trim()) return;
     try {
       const current = detail.queries.find((q) => q.id === id);
       const updated = await issuesApi.updateQuery(id, {
@@ -292,6 +312,7 @@ export default function IssuesWorkspace({
         ...prev,
         queries: prev.queries.filter((q) => q.id !== id)
       }));
+      clearQueryVars(id);
       onQueriesChanged();
       onNotify?.('Query deleted');
     } catch (e) {
@@ -338,9 +359,22 @@ export default function IssuesWorkspace({
   }
 
   function handleCopyQuery(q) {
-    navigator.clipboard.writeText(q.sqlText);
+    const values = varValuesByQuery[q.id] || {};
+    const vars = extractSqlVars(q.sqlText);
+    const finalSql = resolveSqlVars(q.sqlText, values);
+    navigator.clipboard.writeText(finalSql);
     setCopiedId(q.id);
-    onNotify?.('SQL copied');
+
+    if (vars.length > 0) {
+      const unfilled = countUnfilledVars(q.sqlText, values);
+      onNotify?.(
+        unfilled > 0
+          ? `Copied SQL (${unfilled} dynamic field${unfilled > 1 ? 's' : ''} still empty)`
+          : 'Filled SQL copied ✓'
+      );
+    } else {
+      onNotify?.('SQL copied');
+    }
     setTimeout(() => setCopiedId((curr) => (curr === q.id ? null : curr)), 1500);
   }
 
@@ -707,6 +741,9 @@ export default function IssuesWorkspace({
               {detail.queries.map((q) => {
                 const isEditing = editingQueryId === q.id;
                 const isWrapped = !!wrappedMap[q.id];
+                const qVars = varValuesByQuery[q.id] || {};
+                const hasVars = extractSqlVars(q.sqlText).length > 0;
+
                 return (
                   <div
                     key={q.id}
@@ -732,43 +769,16 @@ export default function IssuesWorkspace({
                     }`}
                   >
                     {isEditing ? (
-                      <div className="stack" style={{ padding: 14 }}>
-                        <input
-                          value={editQueryTitle}
-                          onChange={(e) => setEditQueryTitle(e.target.value)}
-                          placeholder="Query title"
+                      <div style={{ padding: 12 }}>
+                        <QuerySqlEditor
+                          title={editQueryTitle}
+                          sql={editQuerySql}
+                          onTitleChange={setEditQueryTitle}
+                          onSqlChange={setEditQuerySql}
+                          onSubmit={() => handleSaveQueryEdit(q.id)}
+                          onCancel={() => setEditingQueryId(null)}
+                          submitLabel="Save Changes"
                         />
-                        <textarea
-                          rows={7}
-                          className="sql-textarea"
-                          value={editQuerySql}
-                          onChange={(e) => setEditQuerySql(e.target.value)}
-                        />
-                        <div className="row-between">
-                          <button
-                            className="btn btn-secondary btn-sm"
-                            type="button"
-                            onClick={() => setEditQuerySql(formatSql(editQuerySql))}
-                          >
-                            Format SQL
-                          </button>
-                          <div className="row-gap">
-                            <button
-                              className="btn btn-secondary btn-sm"
-                              type="button"
-                              onClick={() => setEditingQueryId(null)}
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              className="btn btn-primary btn-sm"
-                              type="button"
-                              onClick={() => handleSaveQueryEdit(q.id)}
-                            >
-                              Save Changes
-                            </button>
-                          </div>
-                        </div>
                       </div>
                     ) : (
                       <>
@@ -778,6 +788,7 @@ export default function IssuesWorkspace({
                               ⋮⋮
                             </span>
                             <span className="sql-badge">SQL</span>
+                            {hasVars && <span className="dyn-badge">DYNAMIC</span>}
                             <strong className="query-title truncate">{q.title}</strong>
                           </div>
                           <div className="row-gap shrink-0">
@@ -785,7 +796,7 @@ export default function IssuesWorkspace({
                               className={`btn-xs ${copiedId === q.id ? 'btn-xs-success' : ''}`}
                               onClick={() => handleCopyQuery(q)}
                             >
-                              {copiedId === q.id ? 'Copied ✓' : 'Copy'}
+                              {copiedId === q.id ? 'Copied ✓' : hasVars ? 'Copy Filled' : 'Copy'}
                             </button>
                             <button
                               className="btn-xs"
@@ -828,7 +839,17 @@ export default function IssuesWorkspace({
                             </button>
                           </div>
                         </div>
-                        <SqlCodeBlock sql={q.sqlText} wrapped={isWrapped} />
+
+                        <QueryVarBar
+                          sql={q.sqlText}
+                          values={qVars}
+                          onChangeValue={(key, val) => setQueryVarValue(q.id, key, val)}
+                          onClearAll={() => clearQueryVars(q.id)}
+                          onCopyFilled={() => handleCopyQuery(q)}
+                          onNotify={onNotify}
+                        />
+
+                        <SqlCodeBlock sql={q.sqlText} varValues={qVars} wrapped={isWrapped} />
                       </>
                     )}
                   </div>
@@ -836,48 +857,17 @@ export default function IssuesWorkspace({
               })}
 
               {showAddQuery && (
-                <form className="card-form" onSubmit={handleAddQuery}>
-                  <h4>+ Add SQL Query</h4>
-                  <input
-                    placeholder="Query title (e.g. Fetch active patients by insurance name)"
-                    value={queryTitle}
-                    onChange={(e) => setQueryTitle(e.target.value)}
-                    required
-                  />
-                  <textarea
-                    rows={5}
-                    className="sql-textarea"
-                    placeholder="SELECT * FROM ..."
-                    value={querySql}
-                    onChange={(e) => setQuerySql(e.target.value)}
-                    required
-                  />
-                  <div className="row-between">
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setQuerySql(formatSql(querySql))}
-                    >
-                      Format SQL
-                    </button>
-                    <div className="row-gap">
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setShowAddQuery(false)}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        className="btn btn-primary btn-sm"
-                        disabled={savingQuery}
-                      >
-                        {savingQuery ? 'Saving...' : 'Save Query'}
-                      </button>
-                    </div>
-                  </div>
-                </form>
+                <QuerySqlEditor
+                  heading="+ Add SQL Query"
+                  title={queryTitle}
+                  sql={querySql}
+                  onTitleChange={setQueryTitle}
+                  onSqlChange={setQuerySql}
+                  onSubmit={handleAddQuery}
+                  onCancel={() => setShowAddQuery(false)}
+                  submitLabel="Save Query"
+                  saving={savingQuery}
+                />
               )}
             </section>
 

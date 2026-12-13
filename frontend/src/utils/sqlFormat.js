@@ -7,24 +7,20 @@ const UPPER_KEYWORDS =
 export function formatSql(raw = '') {
   if (!raw || !raw.trim()) return '';
 
-  // Protect single-quoted strings so values inside quotes are untouched
-  const strings = [];
-  let sql = raw.replace(/'(?:''|[^'])*'/g, (match) => {
-    const idx = strings.length;
-    strings.push(match);
-    return `__STR_${idx}__`;
+  // Protect single-quoted strings and {{dynamic_vars}} from formatting rules
+  const protectedTokens = [];
+  let sql = raw.replace(/'(?:''|[^'])*'|\{\{[^}]+\}\}/g, (match) => {
+    const idx = protectedTokens.length;
+    protectedTokens.push(match);
+    return `__TOK_${idx}__`;
   });
 
   sql = sql.replace(/\s+/g, ' ').trim();
-
-  // Put major clauses on clean lines (longest multi-word clauses match first)
   sql = sql.replace(CLAUSE_REGEX, (m) => `\n${m.toUpperCase()}`);
   sql = sql.replace(/\b(AND|OR)\b/gi, (m) => `\n  ${m.toUpperCase()}`);
   sql = sql.replace(UPPER_KEYWORDS, (m) => m.toUpperCase());
   sql = sql.replace(/,\s*/g, ',\n  ');
 
-  // Restore protected string literals
-  sql = sql.replace(/__STR_(\d+)__/g, (_, i) => strings[Number(i)]);
-
+  sql = sql.replace(/__TOK_(\d+)__/g, (_, i) => protectedTokens[Number(i)]);
   return sql.trim();
 }

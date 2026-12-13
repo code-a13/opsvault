@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import SqlCodeBlock from '../components/SqlCodeBlock.jsx';
+import QueryVarBar from '../components/QueryVarBar.jsx';
+import { countUnfilledVars, extractSqlVars, resolveSqlVars } from '../utils/sqlVars.js';
 
 export default function TopBar({
   modules,
@@ -18,11 +20,11 @@ export default function TopBar({
   const [newTitle, setNewTitle] = useState('');
   const [newSql, setNewSql] = useState('');
   const [saving, setSaving] = useState(false);
+  const [dropdownVarValues, setDropdownVarValues] = useState({});
 
   const searchRef = useRef(null);
   const dropdownRef = useRef(null);
 
-  // Ctrl+K or "/" focuses Global Search
   useEffect(() => {
     function onKeyDown(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -42,7 +44,6 @@ export default function TopBar({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Close dropdown on outside click
   useEffect(() => {
     if (!showQueries) return;
     function onClickOutside(e) {
@@ -68,9 +69,19 @@ export default function TopBar({
     }
   }
 
-  function handleCopy(sql) {
-    navigator.clipboard.writeText(sql);
-    onNotify?.('SQL copied to clipboard');
+  function handleCopyDropdownQuery(q) {
+    const vals = dropdownVarValues[q.id] || {};
+    const vars = extractSqlVars(q.sqlText);
+    const resolved = resolveSqlVars(q.sqlText, vals);
+    navigator.clipboard.writeText(resolved);
+    if (vars.length > 0) {
+      const unfilled = countUnfilledVars(q.sqlText, vals);
+      onNotify?.(
+        unfilled > 0 ? `Copied SQL (${unfilled} field empty)` : 'Filled SQL copied ✓'
+      );
+    } else {
+      onNotify?.('SQL copied');
+    }
   }
 
   const filteredQueries = moduleQueries.filter((q) => {
@@ -137,31 +148,54 @@ export default function TopBar({
                 {filteredQueries.length === 0 && (
                   <p className="muted small">No matching queries in this module.</p>
                 )}
-                {filteredQueries.map((q) => (
-                  <div key={q.id} className="dropdown-item">
-                    <div className="row-between">
-                      <strong className="truncate">{q.title}</strong>
-                      <span className="badge">{q.issueId ? `Issue #${q.issueId}` : 'Utility'}</span>
-                    </div>
-                    <SqlCodeBlock sql={q.sqlText} compact />
-                    <div className="row-gap" style={{ marginTop: 6 }}>
-                      <button className="btn-xs" onClick={() => handleCopy(q.sqlText)}>
-                        Copy SQL
-                      </button>
-                      {q.issueId && (
-                        <button
-                          className="btn-xs"
-                          onClick={() => {
-                            onJumpToIssue(q.moduleId, q.issueId);
-                            setShowQueries(false);
-                          }}
-                        >
-                          Open Issue →
+                {filteredQueries.map((q) => {
+                  const qVals = dropdownVarValues[q.id] || {};
+                  return (
+                    <div key={q.id} className="dropdown-item">
+                      <div className="row-between">
+                        <strong className="truncate">{q.title}</strong>
+                        <span className="badge">{q.issueId ? `Issue #${q.issueId}` : 'Utility'}</span>
+                      </div>
+                      <QueryVarBar
+                        compact
+                        sql={q.sqlText}
+                        values={qVals}
+                        onChangeValue={(key, val) =>
+                          setDropdownVarValues((prev) => ({
+                            ...prev,
+                            [q.id]: { ...(prev[q.id] || {}), [key]: val }
+                          }))
+                        }
+                        onClearAll={() =>
+                          setDropdownVarValues((prev) => {
+                            const next = { ...prev };
+                            delete next[q.id];
+                            return next;
+                          })
+                        }
+                        onCopyFilled={() => handleCopyDropdownQuery(q)}
+                        onNotify={onNotify}
+                      />
+                      <SqlCodeBlock sql={q.sqlText} varValues={qVals} compact />
+                      <div className="row-gap" style={{ marginTop: 6 }}>
+                        <button className="btn-xs" onClick={() => handleCopyDropdownQuery(q)}>
+                          Copy SQL
                         </button>
-                      )}
+                        {q.issueId && (
+                          <button
+                            className="btn-xs"
+                            onClick={() => {
+                              onJumpToIssue(q.moduleId, q.issueId);
+                              setShowQueries(false);
+                            }}
+                          >
+                            Open Issue →
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <form className="standalone-form" onSubmit={handleAddStandalone}>
@@ -175,7 +209,7 @@ export default function TopBar({
                 <textarea
                   rows={2}
                   className="sql-textarea"
-                  placeholder="SELECT * FROM ..."
+                  placeholder="SELECT * FROM ... WHERE ins_company_name ILIKE '{{ins_company_name}}';"
                   value={newSql}
                   onChange={(e) => setNewSql(e.target.value)}
                   required

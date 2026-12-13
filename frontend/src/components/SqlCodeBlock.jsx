@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getVarEffectiveValue, splitBySqlVars } from '../utils/sqlVars.js';
 
 const KEYWORDS = new Set([
   'SELECT', 'DISTINCT', 'FROM', 'WHERE', 'AND', 'OR', 'NOT', 'IN', 'IS', 'NULL',
@@ -10,9 +11,34 @@ const KEYWORDS = new Set([
   'AVG', 'MIN', 'MAX', 'COALESCE', 'CAST', 'RETURNING', 'WITH'
 ]);
 
-const TOKEN_REGEX = /(--.*$|'(?:''|[^'])*'|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
+const TOKEN_REGEX =
+  /(--.*$|'(?:''|[^'])*'|\{\{[^}]+\}\}|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
 
-function highlightLine(line) {
+function renderVarToken(part, values, key) {
+  const filled = getVarEffectiveValue(part, values);
+  if (filled !== '') {
+    return (
+      <span
+        key={key}
+        className="sql-tok-var-filled"
+        title={`Dynamic field: ${part.key}`}
+      >
+        {filled}
+      </span>
+    );
+  }
+  return (
+    <span
+      key={key}
+      className="sql-tok-var-empty"
+      title={`Fill "${part.key}" above`}
+    >
+      {part.raw}
+    </span>
+  );
+}
+
+function highlightLine(line, values) {
   const parts = [];
   let lastIndex = 0;
   let match;
@@ -23,27 +49,55 @@ function highlightLine(line) {
       parts.push(line.slice(lastIndex, match.index));
     }
     const token = match[0];
-    let cls = null;
 
     if (token.startsWith('--')) {
-      cls = 'sql-tok-comment';
-    } else if (token.startsWith("'")) {
-      cls = 'sql-tok-string';
-    } else if (/^\d/.test(token)) {
-      cls = 'sql-tok-number';
-    } else if (KEYWORDS.has(token.toUpperCase())) {
-      cls = 'sql-tok-keyword';
-    }
-
-    parts.push(
-      cls ? (
-        <span key={`${match.index}-${token}`} className={cls}>
+      parts.push(
+        <span key={`${match.index}-c`} className="sql-tok-comment">
           {token}
         </span>
-      ) : (
-        token
-      )
-    );
+      );
+    } else if (token.startsWith("'")) {
+      if (token.includes('{{')) {
+        const subParts = splitBySqlVars(token);
+        parts.push(
+          <span key={`${match.index}-s`} className="sql-tok-string">
+            {subParts.map((sp, i) =>
+              sp.type === 'var'
+                ? renderVarToken(sp, values, `${match.index}-sv-${i}`)
+                : sp.value
+            )}
+          </span>
+        );
+      } else {
+        parts.push(
+          <span key={`${match.index}-s`} className="sql-tok-string">
+            {token}
+          </span>
+        );
+      }
+    } else if (token.startsWith('{{')) {
+      const sub = splitBySqlVars(token)[0];
+      if (sub && sub.type === 'var') {
+        parts.push(renderVarToken(sub, values, `${match.index}-v`));
+      } else {
+        parts.push(token);
+      }
+    } else if (/^\d/.test(token)) {
+      parts.push(
+        <span key={`${match.index}-n`} className="sql-tok-number">
+          {token}
+        </span>
+      );
+    } else if (KEYWORDS.has(token.toUpperCase())) {
+      parts.push(
+        <span key={`${match.index}-k`} className="sql-tok-keyword">
+          {token}
+        </span>
+      );
+    } else {
+      parts.push(token);
+    }
+
     lastIndex = match.index + token.length;
   }
 
@@ -53,7 +107,12 @@ function highlightLine(line) {
   return parts.length ? parts : ' ';
 }
 
-export default function SqlCodeBlock({ sql = '', compact = false, wrapped = false }) {
+export default function SqlCodeBlock({
+  sql = '',
+  varValues = {},
+  compact = false,
+  wrapped = false
+}) {
   const [expanded, setExpanded] = useState(false);
   const allLines = sql.replace(/\r\n/g, '\n').split('\n');
   const maxCollapsed = compact ? 5 : 16;
@@ -68,7 +127,7 @@ export default function SqlCodeBlock({ sql = '', compact = false, wrapped = fals
             {visibleLines.map((line, i) => (
               <tr key={i}>
                 {!compact && <td className="sql-ln">{i + 1}</td>}
-                <td className="sql-line">{highlightLine(line)}</td>
+                <td className="sql-line">{highlightLine(line, varValues)}</td>
               </tr>
             ))}
           </tbody>
