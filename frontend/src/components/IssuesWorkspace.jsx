@@ -1,8 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { issuesApi } from '../api/issuesApi.js';
 import { formatSql } from '../utils/sqlFormat.js';
+import {
+  NOTE_COLORS,
+  loadNoteSettings,
+  parseNoteContent,
+  saveNoteSettings,
+  serializeNoteContent,
+  sortNotes
+} from '../utils/noteMeta.js';
 import SqlCodeBlock from './SqlCodeBlock.jsx';
 import NoteCard from './NoteCard.jsx';
+import NoteEditor from './NoteEditor.jsx';
 
 export default function IssuesWorkspace({
   moduleId,
@@ -49,10 +58,36 @@ export default function IssuesWorkspace({
   const [draggedQueryId, setDraggedQueryId] = useState(null);
   const [dragOverQueryId, setDragOverQueryId] = useState(null);
 
-  const [noteContent, setNoteContent] = useState('');
+  // Notes: drag reorder, settings, filter, color filter
   const [savingNote, setSavingNote] = useState(false);
+  const [draggedNoteId, setDraggedNoteId] = useState(null);
+  const [dragOverNoteId, setDragOverNoteId] = useState(null);
+  const [noteFilter, setNoteFilter] = useState('');
+  const [noteColorFilter, setNoteColorFilter] = useState('all');
+  const [showNoteSettings, setShowNoteSettings] = useState(false);
+  const [noteSettings, setNoteSettings] = useState(loadNoteSettings);
 
+  const noteSettingsRef = useRef(null);
   const detailCacheRef = useRef(new Map());
+
+  useEffect(() => {
+    if (!showNoteSettings) return;
+    function onOutside(e) {
+      if (noteSettingsRef.current && !noteSettingsRef.current.contains(e.target)) {
+        setShowNoteSettings(false);
+      }
+    }
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [showNoteSettings]);
+
+  function updateSettings(patch) {
+    setNoteSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveNoteSettings(next);
+      return next;
+    });
+  }
 
   function startSidebarResize(e) {
     e.preventDefault();
@@ -100,6 +135,8 @@ export default function IssuesWorkspace({
     }
     setEditingIssue(false);
     setEditingQueryId(null);
+    setNoteFilter('');
+    setNoteColorFilter('all');
 
     const cached = detailCacheRef.current.get(id);
     if (cached) {
@@ -202,6 +239,8 @@ export default function IssuesWorkspace({
       onError(e.message);
     }
   }
+
+  // --- Queries ---
 
   async function handleAddQuery(e) {
     e.preventDefault();
@@ -334,18 +373,44 @@ export default function IssuesWorkspace({
     setTimeout(() => setCopiedId((curr) => (curr === q.id ? null : curr)), 1500);
   }
 
-  async function handleAddNote(e) {
-    e.preventDefault();
-    if (!detail || !noteContent.trim() || savingNote) return;
+  // --- Notes ---
+
+  const orderedNotes = useMemo(
+    () => (detail ? sortNotes(detail.notes) : []),
+    [detail]
+  );
+
+  const visibleNotes = useMemo(() => {
+    return orderedNotes.filter((n) => {
+      const { meta, body } = parseNoteContent(n.content);
+      if (noteColorFilter !== 'all' && meta.color !== noteColorFilter) return false;
+      if (noteFilter.trim()) {
+        const kw = noteFilter.toLowerCase();
+        return (
+          meta.title.toLowerCase().includes(kw) ||
+          body.toLowerCase().includes(kw)
+        );
+      }
+      return true;
+    });
+  }, [orderedNotes, noteFilter, noteColorFilter]);
+
+  async function handleCreateNote({ title, color, pinned, body }) {
+    if (!detail || !body.trim() || savingNote) return;
     setSavingNote(true);
     try {
+      const content = serializeNoteContent(body, {
+        title,
+        color,
+        pinned,
+        order: detail.notes.length
+      });
       const created = await issuesApi.createNote({
         moduleId,
         issueId: detail.id,
-        content: noteContent.trim()
+        content
       });
       updateDetailAndCache((prev) => ({ ...prev, notes: [...prev.notes, created] }));
-      setNoteContent('');
       setShowAddNote(false);
       onNotify?.('Note added');
     } catch (e) {
@@ -373,6 +438,30 @@ export default function IssuesWorkspace({
     }
   }
 
+  async function handleQuickUpdateNote(id, content, toastMsg = '') {
+    // Optimistic update for butter-smooth color/pin/checkbox feel
+    const previousNotes = detail.notes;
+    updateDetailAndCache((prev) => ({
+      ...prev,
+      notes: prev.notes.map((n) => (n.id === id ? { ...n, content } : n))
+    }));
+    try {
+      const updated = await issuesApi.updateNote(id, {
+        moduleId,
+        issueId: detail.id,
+        content
+      });
+      updateDetailAndCache((prev) => ({
+        ...prev,
+        notes: prev.notes.map((n) => (n.id === id ? updated : n))
+      }));
+      if (toastMsg) onNotify?.(toastMsg);
+    } catch (e) {
+      updateDetailAndCache((prev) => ({ ...prev, notes: previousNotes }));
+      onError(e.message);
+    }
+  }
+
   async function handleDeleteNote(id) {
     try {
       await issuesApi.deleteNote(id);
@@ -384,6 +473,74 @@ export default function IssuesWorkspace({
     } catch (e) {
       onError(e.message);
     }
+  }
+
+  async function handleDropNote(targetId) {
+    if (!draggedNoteId || draggedNoteId === targetId || !detail) {
+      setDraggedNoteId(null);
+      setDragOverNoteId(null);
+      return;
+    }
+
+    const list = [...orderedNotes];
+    const fromIdx = list.findIndex((n) => n.id === draggedNoteId);
+    const toIdx = list.findIndex((n) => n.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+
+    const targetPinned = parseNoteContent(list[toIdx].content).meta.pinned;
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+
+    const changed = [];
+    const nextNotes = list.map((n, idx) => {
+      const parsed = parseNoteContent(n.content);
+      const nextPinned = n.id === moved.id ? targetPinned : parsed.meta.pinned;
+      const nextContent = serializeNoteContent(parsed.body, {
+        ...parsed.meta,
+        pinned: nextPinned,
+        order: idx
+      });
+      if (nextContent !== n.content) {
+        changed.push({ id: n.id, content: nextContent });
+      }
+      return { ...n, content: nextContent };
+    });
+
+    const prevNotes = detail.notes;
+    updateDetailAndCache((prev) => ({ ...prev, notes: nextNotes }));
+    setDraggedNoteId(null);
+    setDragOverNoteId(null);
+
+    if (changed.length === 0) return;
+
+    try {
+      await Promise.all(
+        changed.map((item) =>
+          issuesApi.updateNote(item.id, {
+            moduleId,
+            issueId: detail.id,
+            content: item.content
+          })
+        )
+      );
+      onNotify?.('Note order saved');
+    } catch (e) {
+      updateDetailAndCache((prev) => ({ ...prev, notes: prevNotes }));
+      onError(e.message);
+    }
+  }
+
+  function handleCopyAllNotes() {
+    if (!orderedNotes.length) return;
+    const combined = orderedNotes
+      .map((n, idx) => {
+        const { meta, body } = parseNoteContent(n.content);
+        const header = meta.title ? `${idx + 1}. ${meta.title}` : `Note ${idx + 1}`;
+        return `${header}\n${body}`;
+      })
+      .join('\n\n---\n\n');
+    navigator.clipboard.writeText(combined);
+    onNotify?.(`Copied all ${orderedNotes.length} notes`);
   }
 
   const filteredIssues = issues.filter((i) => {
@@ -765,22 +922,191 @@ export default function IssuesWorkspace({
                 <div className="row-gap">
                   <h3>Notes &amp; Steps</h3>
                   <span className="count-pill">{detail.notes.length}</span>
+                  {detail.notes.length > 1 && (
+                    <span className="muted tiny">Drag ⋮⋮ to reorder</span>
+                  )}
                 </div>
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setShowAddNote((v) => !v)}
-                >
-                  {showAddNote ? 'Hide Form' : '+ Add Note'}
-                </button>
+                <div className="row-gap">
+                  {detail.notes.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={handleCopyAllNotes}
+                      title="Copy all notes in this issue"
+                    >
+                      Copy All
+                    </button>
+                  )}
+
+                  {/* Notes & Notepad Preferences Popover */}
+                  <div className="settings-wrap" ref={noteSettingsRef}>
+                    <button
+                      type="button"
+                      className={`btn btn-secondary btn-sm ${showNoteSettings ? 'btn-active' : ''}`}
+                      onClick={() => setShowNoteSettings((v) => !v)}
+                    >
+                      ⚙ Settings
+                    </button>
+                    {showNoteSettings && (
+                      <div className="settings-popover">
+                        <div className="settings-title">Notepad &amp; Copy Settings</div>
+
+                        <div className="setting-row">
+                          <span>Font Style</span>
+                          <div className="row-gap">
+                            <button
+                              type="button"
+                              className={`btn-xs ${
+                                noteSettings.fontFamily === 'sans' ? 'btn-xs-active' : ''
+                              }`}
+                              onClick={() => updateSettings({ fontFamily: 'sans' })}
+                            >
+                              Sans
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn-xs ${
+                                noteSettings.fontFamily === 'mono' ? 'btn-xs-active' : ''
+                              }`}
+                              onClick={() => updateSettings({ fontFamily: 'mono' })}
+                            >
+                              Mono
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="setting-row">
+                          <span>Text Size</span>
+                          <div className="row-gap">
+                            {['sm', 'md', 'lg'].map((sz) => (
+                              <button
+                                key={sz}
+                                type="button"
+                                className={`btn-xs ${
+                                  noteSettings.fontSize === sz ? 'btn-xs-active' : ''
+                                }`}
+                                onClick={() => updateSettings({ fontSize: sz })}
+                              >
+                                {sz.toUpperCase()}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <label className="setting-toggle">
+                          <input
+                            type="checkbox"
+                            checked={noteSettings.wordWrap}
+                            onChange={(e) => updateSettings({ wordWrap: e.target.checked })}
+                          />
+                          <span>Word wrap long lines</span>
+                        </label>
+
+                        <label className="setting-toggle">
+                          <input
+                            type="checkbox"
+                            checked={noteSettings.showLineCopy}
+                            onChange={(e) => updateSettings({ showLineCopy: e.target.checked })}
+                          />
+                          <span>Show Copy button on line hover</span>
+                        </label>
+
+                        <label className="setting-toggle">
+                          <input
+                            type="checkbox"
+                            checked={noteSettings.copyIncludeTitle}
+                            onChange={(e) =>
+                              updateSettings({ copyIncludeTitle: e.target.checked })
+                            }
+                          />
+                          <span>Include note title when copying</span>
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setShowAddNote((v) => !v)}
+                  >
+                    {showAddNote ? 'Hide Notepad' : '+ Add Note'}
+                  </button>
+                </div>
               </div>
 
+              {/* Filter & Color Filter Row when multiple notes exist */}
+              {detail.notes.length > 1 && (
+                <div className="notes-filter-bar">
+                  <input
+                    className="notes-filter-input"
+                    placeholder="Filter notes in this issue..."
+                    value={noteFilter}
+                    onChange={(e) => setNoteFilter(e.target.value)}
+                  />
+                  <div className="row-gap">
+                    <button
+                      type="button"
+                      className={`btn-xs ${noteColorFilter === 'all' ? 'btn-xs-active' : ''}`}
+                      onClick={() => setNoteColorFilter('all')}
+                    >
+                      All
+                    </button>
+                    {NOTE_COLORS.map((c) => (
+                      <button
+                        key={c.key}
+                        type="button"
+                        className={`color-dot ${noteColorFilter === c.key ? 'active' : ''}`}
+                        style={{ background: c.swatch }}
+                        title={`Filter: ${c.label}`}
+                        onClick={() =>
+                          setNoteColorFilter((curr) => (curr === c.key ? 'all' : c.key))
+                        }
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {showAddNote && (
+                <NoteEditor
+                  settings={noteSettings}
+                  draftKey={`opsvault_note_draft_${detail.id}`}
+                  submitLabel="Save Note"
+                  saving={savingNote}
+                  showTemplates
+                  onSave={handleCreateNote}
+                  onCancel={() => setShowAddNote(false)}
+                  onNotify={onNotify}
+                />
+              )}
+
               <div className="notes-stack">
-                {detail.notes.map((n, idx) => (
+                {visibleNotes.map((n, idx) => (
                   <NoteCard
                     key={n.id}
                     note={n}
                     index={idx}
+                    settings={noteSettings}
+                    isDragging={draggedNoteId === n.id}
+                    isDragOver={dragOverNoteId === n.id && draggedNoteId !== n.id}
+                    onDragStart={() => setDraggedNoteId(n.id)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (dragOverNoteId !== n.id) setDragOverNoteId(n.id);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverNoteId === n.id) setDragOverNoteId(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleDropNote(n.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedNoteId(null);
+                      setDragOverNoteId(null);
+                    }}
                     onSave={handleSaveNoteEdit}
+                    onQuickUpdate={handleQuickUpdateNote}
                     onDelete={handleDeleteNote}
                     onNotify={onNotify}
                     onRequirePassword={onRequirePassword}
@@ -791,55 +1117,19 @@ export default function IssuesWorkspace({
               {!showAddNote && detail.notes.length === 0 && (
                 <div className="notes-empty">
                   <p className="muted small" style={{ margin: 0 }}>
-                    No notes yet—add clearinghouse rules, default payer IDs, or fix steps.
+                    No notes yet—open the Notepad to log clearinghouse rules, payer IDs, or fix checklists.
                   </p>
                   <button
                     className="btn btn-secondary btn-sm"
                     onClick={() => setShowAddNote(true)}
                   >
-                    + Add First Note
+                    + Open Notepad
                   </button>
                 </div>
               )}
 
-              {showAddNote && (
-                <form className="card-form" onSubmit={handleAddNote}>
-                  <div className="row-between">
-                    <h4>+ Add Note</h4>
-                    <span className="muted tiny">
-                      Tip: Numbered items (1) ...), bullets (- ...), and Key: Value auto-format
-                    </span>
-                  </div>
-                  <textarea
-                    autoFocus
-                    className="note-textarea"
-                    rows={6}
-                    placeholder={'Example:\n1) Etactics ~ Portal verification\nDefault payerId: 87726\n\n2) CMS(Medicare) ~ Direct portal\nDefault payerId: CMSEL'}
-                    value={noteContent}
-                    onChange={(e) => setNoteContent(e.target.value)}
-                    onKeyDown={(e) => {
-                      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                        handleAddNote(e);
-                      }
-                    }}
-                    required
-                  />
-                  <div className="row-between">
-                    <span className="muted tiny">Ctrl+Enter to save</span>
-                    <div className="row-gap">
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setShowAddNote(false)}
-                      >
-                        Cancel
-                      </button>
-                      <button type="submit" className="btn btn-primary btn-sm" disabled={savingNote}>
-                        {savingNote ? 'Saving...' : 'Save Note'}
-                      </button>
-                    </div>
-                  </div>
-                </form>
+              {detail.notes.length > 0 && visibleNotes.length === 0 && (
+                <p className="muted small">No notes match your current filter.</p>
               )}
             </section>
           </div>
