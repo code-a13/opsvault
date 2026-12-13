@@ -1252,3 +1252,148 @@ html, body, #root {
   padding: 1px 6px;
   font-size: 0.9em;
 } 
+/* TipTap Rich Editor & Clean Note View */
+.tiptap-scroll-wrap {
+  background: #ffffff;
+  min-height: 170px;
+  max-height: 460px;
+  overflow-y: auto;
+}
+.notepad-shell.is-fullscreen .tiptap-scroll-wrap {
+  flex: 1;
+  max-height: none;
+}
+
+.tiptap-editor-content {
+  outline: none;
+  padding: 14px 16px;
+  min-height: 170px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #1e293b;
+}
+
+.tiptap-editor-content p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+.tiptap-editor-content h2, .rich-note-view h2 {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 12px 0 6px;
+  color: #0f172a;
+}
+.tiptap-editor-content h3, .rich-note-view h3 {
+  font-size: 14.5px;
+  font-weight: 700;
+  margin: 10px 0 5px;
+  color: #0f172a;
+}
+.tiptap-editor-content p, .rich-note-view p {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #1e293b;
+}
+.rich-note-view > :last-child { margin-bottom: 0; }
+
+.tiptap-editor-content ul, .rich-note-view ul,
+.tiptap-editor-content ol, .rich-note-view ol {
+  margin: 4px 0 8px;
+  padding-left: 22px;
+}
+.tiptap-editor-content li, .rich-note-view li {
+  margin: 3px 0;
+}
+
+/* Interactive Checklists */
+.tiptap-editor-content ul[data-type="taskList"],
+.rich-note-view ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 2px;
+}
+.tiptap-editor-content li[data-type="taskItem"],
+.rich-note-view li[data-type="taskItem"] {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 5px 0;
+}
+.tiptap-editor-content li[data-type="taskItem"] > label,
+.rich-note-view li[data-type="taskItem"] > label {
+  flex-shrink: 0;
+  margin-top: 3px;
+  cursor: pointer;
+}
+.tiptap-editor-content li[data-type="taskItem"] input[type="checkbox"],
+.rich-note-view li[data-type="taskItem"] input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.tiptap-editor-content li[data-type="taskItem"][data-checked="true"] > div,
+.rich-note-view li[data-type="taskItem"][data-checked="true"] > p,
+.rich-note-view li[data-type="taskItem"][data-checked="true"] > div {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+/* Click-to-copy Inline ID / Code Pill (Zero Quotes) */
+.tiptap-editor-content code,
+.rich-note-view code {
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: #f1f5f9;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  padding: 1px 6px;
+}
+.rich-note-view code {
+  cursor: pointer;
+  transition: all 0.12s var(--ease);
+}
+.rich-note-view code:hover {
+  background: var(--primary-soft);
+  border-color: #93c5fd;
+  color: var(--primary);
+}
+
+/* Code Blocks & Quotes */
+.tiptap-editor-content pre,
+.rich-note-view pre {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+.tiptap-editor-content pre code,
+.rich-note-view pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-weight: 400;
+  cursor: text;
+}
+.tiptap-editor-content blockquote,
+.rich-note-view blockquote {
+  margin: 8px 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--note-accent, var(--primary));
+  background: rgba(15, 23, 42, 0.025);
+  border-radius: 0 6px 6px 0;
+}
+.tiptap-editor-content hr,
+.rich-note-view hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 10px 0;
+}

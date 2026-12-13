@@ -9,9 +9,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class IssueService {
+
+    private static final Set<String> VALID_COLORS =
+            Set.of("default", "blue", "green", "amber", "rose", "slate");
 
     private final IssueRepository issueRepository;
     private final QueryRepository queryRepository;
@@ -40,7 +47,7 @@ public class IssueService {
         IssueEntity issue = getIssueOrThrow(issueId);
         List<QueryResponse> queries = queryRepository.findByIssueIdOrderByDisplayOrderAscIdAsc(issueId)
                 .stream().map(this::toQueryResponse).toList();
-        List<NoteResponse> notes = noteRepository.findByIssueIdOrderByCreatedAtAscIdAsc(issueId)
+        List<NoteResponse> notes = noteRepository.findByIssueIdOrderByPinnedDescDisplayOrderAscIdAsc(issueId)
                 .stream().map(this::toNoteResponse).toList();
         return new IssueDetail(
                 issue.getId(), issue.getModule().getId(), issue.getAccountName(),
@@ -79,7 +86,7 @@ public class IssueService {
         issueRepository.delete(entity);
     }
 
-    // --- Queries (issue-attached or standalone module-level) ---
+    // --- Queries ---
 
     @Transactional(readOnly = true)
     public List<QueryResponse> listQueriesByModule(Long moduleId) {
@@ -131,14 +138,20 @@ public class IssueService {
     public NoteResponse createNote(NoteRequest req) {
         ModuleEntity module = moduleService.getEntityOrThrow(req.moduleId());
         IssueEntity issue = null;
+        int nextOrder = 0;
         if (req.issueId() != null) {
             issue = getIssueOrThrow(req.issueId());
             module = issue.getModule();
+            nextOrder = noteRepository.findByIssueIdOrderByPinnedDescDisplayOrderAscIdAsc(issue.getId()).size();
         }
         NoteEntity n = new NoteEntity();
         n.setModule(module);
         n.setIssue(issue);
+        n.setTitle(trimOrNull(req.title()));
         n.setContent(req.content().trim());
+        n.setColor(normalizeColor(req.color()));
+        n.setPinned(Boolean.TRUE.equals(req.pinned()));
+        n.setDisplayOrder(req.displayOrder() != null ? req.displayOrder() : nextOrder);
         return toNoteResponse(noteRepository.save(n));
     }
 
@@ -146,8 +159,38 @@ public class IssueService {
     public NoteResponse updateNote(Long id, NoteRequest req) {
         NoteEntity n = noteRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Note not found: " + id));
+        if (req.title() != null) {
+            n.setTitle(trimOrNull(req.title()));
+        }
         n.setContent(req.content().trim());
+        if (req.color() != null) {
+            n.setColor(normalizeColor(req.color()));
+        }
+        if (req.pinned() != null) {
+            n.setPinned(req.pinned());
+        }
+        if (req.displayOrder() != null) {
+            n.setDisplayOrder(req.displayOrder());
+        }
         return toNoteResponse(noteRepository.save(n));
+    }
+
+    @Transactional
+    public void reorderNotes(NoteReorderRequest req) {
+        getIssueOrThrow(req.issueId());
+        List<NoteEntity> existing =
+                noteRepository.findByIssueIdOrderByPinnedDescDisplayOrderAscIdAsc(req.issueId());
+        Map<Long, NoteEntity> byId = existing.stream()
+                .collect(Collectors.toMap(NoteEntity::getId, Function.identity()));
+
+        int order = 0;
+        for (Long noteId : req.noteIds()) {
+            NoteEntity note = byId.get(noteId);
+            if (note != null) {
+                note.setDisplayOrder(order++);
+            }
+        }
+        noteRepository.saveAll(existing);
     }
 
     @Transactional
@@ -156,6 +199,16 @@ public class IssueService {
             throw new ResourceNotFoundException("Note not found: " + id);
         }
         noteRepository.deleteById(id);
+    }
+
+    private String normalizeColor(String raw) {
+        if (raw == null || raw.isBlank()) return "default";
+        String val = raw.trim().toLowerCase();
+        return VALID_COLORS.contains(val) ? val : "default";
+    }
+
+    private String trimOrNull(String val) {
+        return (val == null || val.isBlank()) ? null : val.trim();
     }
 
     private IssueEntity getIssueOrThrow(Long id) {
@@ -175,8 +228,11 @@ public class IssueService {
     }
 
     private NoteResponse toNoteResponse(NoteEntity n) {
-        return new NoteResponse(n.getId(), n.getModule().getId(),
+        return new NoteResponse(
+                n.getId(), n.getModule().getId(),
                 n.getIssue() != null ? n.getIssue().getId() : null,
-                n.getContent(), n.getCreatedAt(), n.getUpdatedAt());
+                n.getTitle(), n.getContent(), n.getColor(), n.isPinned(),
+                n.getDisplayOrder(), n.getCreatedAt(), n.getUpdatedAt()
+        );
     }
 }

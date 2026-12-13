@@ -1,140 +1,195 @@
-const META_REGEX = /^<!--ops:(\{[^\n]*\})-->\r?\n?/;
+const LEGACY_META_REGEX = /^<!--ops:(\{[^\n]*\})-->\r?\n?/;
 
 export const NOTE_COLORS = [
   { key: 'default', label: 'Default', swatch: '#6366f1' },
-  { key: 'blue', label: 'Sky Blue', swatch: '#2563eb' },
-  { key: 'green', label: 'Mint Fix', swatch: '#059669' },
-  { key: 'amber', label: 'Amber Note', swatch: '#d97706' },
-  { key: 'rose', label: 'Critical', swatch: '#e11d48' },
-  { key: 'slate', label: 'Neutral', swatch: '#475569' }
+  { key: 'blue', label: 'Blue', swatch: '#2563eb' },
+  { key: 'green', label: 'Green', swatch: '#059669' },
+  { key: 'amber', label: 'Amber', swatch: '#d97706' },
+  { key: 'rose', label: 'Rose', swatch: '#e11d48' },
+  { key: 'slate', label: 'Slate', swatch: '#475569' }
 ];
-
-export const DEFAULT_NOTE_SETTINGS = {
-  fontFamily: 'sans',     // 'sans' | 'mono'
-  fontSize: 'md',         // 'sm' | 'md' | 'lg'
-  wordWrap: true,
-  showLineCopy: true,     // hover copy button on every line
-  copyIncludeTitle: false // whether Copy includes note title
-};
 
 export const NOTE_TEMPLATES = [
   {
     label: 'Root Cause & Fix',
     title: 'Root Cause & Resolution',
     color: 'green',
-    body: [
-      '# Root Cause',
-      '- ',
-      '',
-      '# Resolution Steps',
-      '1) ',
-      '2) ',
-      '',
-      '# Verification',
-      '- [ ] Verified in account',
-      '- [ ] Updated client / ticket'
-    ].join('\n')
+    html:
+      '<h3>Root Cause</h3><p></p>' +
+      '<h3>Resolution Steps</h3><ol><li><p></p></li></ol>' +
+      '<h3>Verification</h3><ul data-type="taskList">' +
+      '<li data-type="taskItem" data-checked="false"><p>Verified in account</p></li>' +
+      '<li data-type="taskItem" data-checked="false"><p>Updated ticket / team</p></li></ul>'
   },
   {
     label: 'Portal / Payer IDs',
     title: 'Clearinghouse & Payer IDs',
     color: 'blue',
-    body: [
-      '1) Etactics ~ Portal verification',
-      'Default payerId: ',
-      '',
-      '2) CMS(Medicare) ~ Direct portal',
-      'Default payerId: CMSEL'
-    ].join('\n')
+    html:
+      '<ol>' +
+      '<li><p><strong>Etactics</strong> — Portal verification<br>Default Payer ID: <code>87726</code></p></li>' +
+      '<li><p><strong>CMS (Medicare)</strong> — Direct portal<br>Default Payer ID: <code>CMSEL</code></p></li>' +
+      '</ol>'
   },
   {
     label: 'Task Checklist',
     title: 'Action Checklist',
     color: 'amber',
-    body: [
-      '- [ ] Check existing payer mapping in DB',
-      '- [ ] Verify clearinghouse payer ID',
-      '- [ ] Apply update & test eligibility',
-      '- [ ] Confirm with team'
-    ].join('\n')
+    html:
+      '<ul data-type="taskList">' +
+      '<li data-type="taskItem" data-checked="false"><p>Check existing payer mapping in DB</p></li>' +
+      '<li data-type="taskItem" data-checked="false"><p>Verify clearinghouse payer ID</p></li>' +
+      '<li data-type="taskItem" data-checked="false"><p>Test eligibility and confirm</p></li>' +
+      '</ul>'
   }
 ];
 
-export function loadNoteSettings() {
-  try {
-    const raw = localStorage.getItem('opsvault_note_settings');
-    if (!raw) return DEFAULT_NOTE_SETTINGS;
-    return { ...DEFAULT_NOTE_SETTINGS, ...JSON.parse(raw) };
-  } catch {
-    return DEFAULT_NOTE_SETTINGS;
-  }
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
-export function saveNoteSettings(settings) {
+export function extractLegacyMeta(raw = '') {
+  const match = raw.match(LEGACY_META_REGEX);
+  if (!match) return { legacyMeta: {}, cleanContent: raw };
   try {
-    localStorage.setItem('opsvault_note_settings', JSON.stringify(settings));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-export function parseNoteContent(raw = '') {
-  const match = raw.match(META_REGEX);
-  if (!match) {
     return {
-      meta: { title: '', color: 'default', pinned: false, order: null },
-      body: raw
-    };
-  }
-  try {
-    const parsed = JSON.parse(match[1]);
-    return {
-      meta: {
-        title: typeof parsed.title === 'string' ? parsed.title : '',
-        color: NOTE_COLORS.some((c) => c.key === parsed.color) ? parsed.color : 'default',
-        pinned: Boolean(parsed.pinned),
-        order: typeof parsed.order === 'number' ? parsed.order : null
-      },
-      body: raw.slice(match[0].length)
+      legacyMeta: JSON.parse(match[1]),
+      cleanContent: raw.slice(match[0].length)
     };
   } catch {
-    return {
-      meta: { title: '', color: 'default', pinned: false, order: null },
-      body: raw
-    };
+    return { legacyMeta: {}, cleanContent: raw.slice(match[0].length) };
   }
 }
 
-export function serializeNoteContent(body = '', meta = {}) {
-  const cleanMeta = {};
-  if (meta.title && meta.title.trim()) cleanMeta.title = meta.title.trim();
-  if (meta.color && meta.color !== 'default') cleanMeta.color = meta.color;
-  if (meta.pinned) cleanMeta.pinned = true;
-  if (typeof meta.order === 'number') cleanMeta.order = meta.order;
-
-  if (Object.keys(cleanMeta).length === 0) {
-    return body;
-  }
-  return `<!--ops:${JSON.stringify(cleanMeta)}-->\n${body}`;
+export function isHtmlContent(str = '') {
+  return /<(p|h[1-6]|ul|ol|li|pre|blockquote|hr|div|br)\b/i.test(str);
 }
 
-export function stripNoteMeta(raw = '') {
-  return parseNoteContent(raw).body;
+// Converts old plain-text notes cleanly into HTML for TipTap
+export function normalizeToHtml(raw = '') {
+  const { cleanContent } = extractLegacyMeta(raw);
+  const trimmed = cleanContent.trim();
+  if (!trimmed) return '<p></p>';
+  if (isHtmlContent(trimmed)) return trimmed;
+
+  return trimmed
+    .split(/\r?\n/)
+    .map((line) => (line.trim() ? `<p>${escapeHtml(line)}</p>` : '<p></p>'))
+    .join('');
 }
 
-export function sortNotes(notes = []) {
-  return [...notes].sort((a, b) => {
-    const ma = parseNoteContent(a.content).meta;
-    const mb = parseNoteContent(b.content).meta;
-
-    if (ma.pinned !== mb.pinned) return ma.pinned ? -1 : 1;
-
-    const oa = ma.order ?? Number.MAX_SAFE_INTEGER;
-    const ob = mb.order ?? Number.MAX_SAFE_INTEGER;
-    if (oa !== ob) return oa - ob;
-
-    return (a.id || 0) - (b.id || 0);
+// Removes unsafe tags/attributes if any before rendering HTML
+export function sanitizeNoteHtml(html = '') {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('script, style, iframe, object, embed').forEach((el) => el.remove());
+  doc.querySelectorAll('*').forEach((el) => {
+    for (const attr of [...el.attributes]) {
+      if (attr.name.toLowerCase().startsWith('on')) {
+        el.removeAttribute(attr.name);
+      }
+    }
   });
+  return doc.body.innerHTML;
+}
+
+// Pure, clean plain text for Copy & .txt download (zero HTML, zero quotes, zero markdown garbage)
+export function htmlToPlainText(raw = '') {
+  const { cleanContent } = extractLegacyMeta(raw);
+  if (!cleanContent) return '';
+  if (!isHtmlContent(cleanContent)) return cleanContent.trim();
+
+  const doc = new DOMParser().parseFromString(cleanContent, 'text/html');
+  const lines = [];
+
+  function walk(node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return node.textContent || '';
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return '';
+
+    const tag = node.tagName.toLowerCase();
+    if (tag === 'br') return '\n';
+    if (tag === 'hr') {
+      lines.push('---');
+      return '';
+    }
+
+    if (tag === 'ol') {
+      let idx = 1;
+      for (const child of node.children) {
+        if (child.tagName.toLowerCase() === 'li') {
+          const text = getInlineText(child).trim();
+          if (text) lines.push(`${idx}. ${text}`);
+          idx++;
+        }
+      }
+      return '';
+    }
+
+    if (tag === 'ul') {
+      const isTask = node.getAttribute('data-type') === 'taskList';
+      for (const child of node.children) {
+        if (child.tagName.toLowerCase() === 'li') {
+          const text = getInlineText(child).trim();
+          if (!text) continue;
+          if (isTask) {
+            const done = child.getAttribute('data-checked') === 'true';
+            lines.push(`${done ? '[x]' : '[ ]'} ${text}`);
+          } else {
+            lines.push(`- ${text}`);
+          }
+        }
+      }
+      return '';
+    }
+
+    if (['p', 'h1', 'h2', 'h3', 'h4', 'blockquote', 'pre', 'div'].includes(tag)) {
+      const text = getInlineText(node);
+      lines.push(text.replace(/\s+$/g, ''));
+      return '';
+    }
+
+    for (const child of node.childNodes) {
+      walk(child);
+    }
+    return '';
+  }
+
+  function getInlineText(el) {
+    let out = '';
+    for (const child of el.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        out += child.textContent || '';
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        const tag = child.tagName.toLowerCase();
+        if (tag === 'br') out += '\n';
+        else if (tag === 'input' || tag === 'label') {
+          if (tag === 'label') out += getInlineText(child);
+        } else {
+          out += getInlineText(child);
+        }
+      }
+    }
+    return out;
+  }
+
+  for (const child of doc.body.childNodes) {
+    walk(child);
+  }
+
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export function getNoteMeta(note) {
+  const { legacyMeta } = extractLegacyMeta(note.content || '');
+  return {
+    title: note.title ?? legacyMeta.title ?? '',
+    color: note.color && note.color !== 'default' ? note.color : legacyMeta.color || 'default',
+    pinned: Boolean(note.pinned || legacyMeta.pinned)
+  };
 }
 
 export function downloadTextFile(filename, text) {

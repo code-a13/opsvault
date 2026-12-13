@@ -14,5 +14,10 @@ export const issuesApi = {
 
   createNote: (body) => request('/api/notes', { method: 'POST', body: JSON.stringify(body) }),
   updateNote: (id, body) => request(`/api/notes/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  reorderNotes: (issueId, noteIds) =>
+    request('/api/notes/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ issueId, noteIds })
+    }),
   deleteNote: (id) => request(`/api/notes/${id}`, { method: 'DELETE' })
 };

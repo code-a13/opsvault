@@ -26,6 +26,12 @@ public class NoteController {
         return issueService.updateNote(id, req);
     }
 
+    @PutMapping("/reorder")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reorder(@Valid @RequestBody NoteReorderRequest req) {
+        issueService.reorderNotes(req);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

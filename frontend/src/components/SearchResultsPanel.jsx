@@ -1,4 +1,4 @@
-import { parseNoteContent } from '../utils/noteMeta.js';
+import { htmlToPlainText } from '../utils/noteMeta.js';
 
 export default function SearchResultsPanel({ query, results, onSelectIssue, onSelectTable, onClose }) {
   if (!results) return null;
@@ -51,20 +51,16 @@ export default function SearchResultsPanel({ query, results, onSelectIssue, onSe
       {results.notes.length > 0 && (
         <section className="search-group">
           <h4>Notes</h4>
-          {results.notes.map((item) => {
-            const { meta, body } = parseNoteContent(item.content);
-            return (
-              <div
-                key={`n-${item.id}`}
-                className="search-hit"
-                onClick={() => onSelectIssue(item.moduleId, item.issueId)}
-              >
-                <span className="badge">{item.moduleName}</span>
-                {meta.title && <strong>{meta.title}:</strong>}
-                <span>{body.slice(0, 120)}</span>
-              </div>
-            );
-          })}
+          {results.notes.map((item) => (
+            <div
+              key={`n-${item.id}`}
+              className="search-hit"
+              onClick={() => onSelectIssue(item.moduleId, item.issueId)}
+            >
+              <span className="badge">{item.moduleName}</span>
+              <span>{htmlToPlainText(item.content).slice(0, 120)}</span>
+            </div>
+          ))}
         </section>
       )}
 

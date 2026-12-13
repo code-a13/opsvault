@@ -46,14 +46,27 @@ public class IssueDto {
     public record NoteRequest(
             @NotNull(message = "moduleId is required") Long moduleId,
             Long issueId,
-            @NotBlank(message = "content is required") String content
+            String title,
+            @NotBlank(message = "content is required") String content,
+            String color,
+            Boolean pinned,
+            Integer displayOrder
+    ) {}
+
+    public record NoteReorderRequest(
+            @NotNull(message = "issueId is required") Long issueId,
+            @NotNull(message = "noteIds is required") List<Long> noteIds
     ) {}
 
     public record NoteResponse(
             Long id,
             Long moduleId,
             Long issueId,
+            String title,
             String content,
+            String color,
+            boolean pinned,
+            int displayOrder,
             LocalDateTime createdAt,
             LocalDateTime updatedAt
     ) {}
