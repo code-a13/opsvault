@@ -12,22 +12,22 @@ import './IssuesWorkspace.css';
 
 function getSqlPreviewLine(sql = '') {
   const firstMeaningful = sql
-      .replace(/\r\n/g, '\n')
-      .split('\n')
-      .map((l) => l.trim())
-      .find((l) => l && !l.startsWith('--'));
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .find((l) => l && !l.startsWith('--'));
   return firstMeaningful || sql.trim().slice(0, 90);
 }
 
 export default function IssuesWorkspace({
-                                          moduleId,
-                                          selectedIssueId,
-                                          onSelectIssue,
-                                          onQueriesChanged,
-                                          onError,
-                                          onNotify,
-                                          onRequirePassword
-                                        }) {
+  moduleId,
+  selectedIssueId,
+  onSelectIssue,
+  onQueriesChanged,
+  onError,
+  onNotify,
+  onRequirePassword
+}) {
   const [issues, setIssues] = useState([]);
   const [detail, setDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -37,9 +37,8 @@ export default function IssuesWorkspace({
   const [showAddQuery, setShowAddQuery] = useState(false);
   const [showAddNote, setShowAddNote] = useState(false);
 
-  // Workspace layout & view preferences (persisted locally)
   const [sidebarHidden, setSidebarHidden] = useState(
-      () => localStorage.getItem('opsvault_sidebar_hidden') === '1'
+    () => localStorage.getItem('opsvault_sidebar_hidden') === '1'
   );
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(localStorage.getItem('opsvault_sidebar_w'));
@@ -62,7 +61,6 @@ export default function IssuesWorkspace({
   });
   const [isSplitting, setIsSplitting] = useState(false);
 
-  // Issue forms
   const [accountName, setAccountName] = useState('');
   const [issueName, setIssueName] = useState('');
   const [savingIssue, setSavingIssue] = useState(false);
@@ -72,7 +70,6 @@ export default function IssuesWorkspace({
   const [editIssName, setEditIssName] = useState('');
   const [editIssDate, setEditIssDate] = useState('');
 
-  // Queries + Fill & Copy dynamic values + collapse state
   const [queryTitle, setQueryTitle] = useState('');
   const [querySql, setQuerySql] = useState('');
   const [savingQuery, setSavingQuery] = useState(false);
@@ -88,7 +85,6 @@ export default function IssuesWorkspace({
   const [draggedQueryId, setDraggedQueryId] = useState(null);
   const [dragOverQueryId, setDragOverQueryId] = useState(null);
 
-  // Notes state
   const [savingNote, setSavingNote] = useState(false);
   const [draggedNoteId, setDraggedNoteId] = useState(null);
   const [dragOverNoteId, setDragOverNoteId] = useState(null);
@@ -99,7 +95,6 @@ export default function IssuesWorkspace({
   const detailCacheRef = useRef(new Map());
   const splitContainerRef = useRef(null);
 
-  // Reset drag arm on mouseup anywhere
   useEffect(() => {
     if (!armedDragQueryId) return;
     const clear = () => setArmedDragQueryId(null);
@@ -192,9 +187,9 @@ export default function IssuesWorkspace({
   function copyQuick(text, label = 'Copied') {
     if (!text) return;
     navigator.clipboard
-        ?.writeText(text)
-        .then(() => onNotify?.(`${label}: ${text.length > 42 ? text.slice(0, 42) + '…' : text}`))
-        .catch(() => onError?.('Copy failed'));
+      ?.writeText(text)
+      .then(() => onNotify?.(`${label}: ${text.length > 42 ? text.slice(0, 42) + '…' : text}`))
+      .catch(() => onError?.('Copy failed'));
   }
 
   async function loadIssues() {
@@ -238,7 +233,6 @@ export default function IssuesWorkspace({
       detailCacheRef.current.set(id, fresh);
       setDetail(fresh);
 
-      // Avoid vertical wall: if 3+ queries, keep #1 expanded and fold the rest cleanly
       const nextCollapsed = {};
       if (fresh.queries.length >= 3) {
         fresh.queries.forEach((q, idx) => {
@@ -335,8 +329,6 @@ export default function IssuesWorkspace({
       onError(e.message);
     }
   }
-
-  // --- Queries & Fill-and-Copy ---
 
   function setQueryVarValue(queryId, key, value) {
     setVarValuesByQuery((prev) => ({
@@ -481,15 +473,15 @@ export default function IssuesWorkspace({
 
     try {
       await Promise.all(
-          reordered.map((q, idx) =>
-              issuesApi.updateQuery(q.id, {
-                moduleId,
-                issueId: detail.id,
-                title: q.title,
-                sqlText: q.sqlText,
-                displayOrder: idx
-              })
-          )
+        reordered.map((q, idx) =>
+          issuesApi.updateQuery(q.id, {
+            moduleId,
+            issueId: detail.id,
+            title: q.title,
+            sqlText: q.sqlText,
+            displayOrder: idx
+          })
+        )
       );
       onNotify?.('Query order saved');
     } catch (e) {
@@ -507,17 +499,15 @@ export default function IssuesWorkspace({
     if (vars.length > 0) {
       const unfilled = countUnfilledVars(q.sqlText, values);
       onNotify?.(
-          unfilled > 0
-              ? `Copied SQL (${unfilled} dynamic field${unfilled > 1 ? 's' : ''} still empty)`
-              : 'Filled SQL copied ✓'
+        unfilled > 0
+          ? `Copied SQL (${unfilled} dynamic field${unfilled > 1 ? 's' : ''} still empty)`
+          : 'Filled SQL copied ✓'
       );
     } else {
       onNotify?.('SQL copied');
     }
     setTimeout(() => setCopiedId((curr) => (curr === q.id ? null : curr)), 1500);
   }
-
-  // --- Notes ---
 
   const orderedNotes = useMemo(() => {
     if (!detail) return [];
@@ -669,8 +659,8 @@ export default function IssuesWorkspace({
         });
       }
       await issuesApi.reorderNotes(
-          detail.id,
-          reordered.map((n) => n.id)
+        detail.id,
+        reordered.map((n) => n.id)
       );
       onNotify?.('Note order saved');
     } catch (e) {
@@ -682,13 +672,13 @@ export default function IssuesWorkspace({
   function handleCopyAllNotes() {
     if (!orderedNotes.length) return;
     const combined = orderedNotes
-        .map((n, idx) => {
-          const meta = getNoteMeta(n);
-          const body = htmlToPlainText(n.content);
-          const header = meta.title ? `${idx + 1}. ${meta.title}` : `Note ${idx + 1}`;
-          return `${header}\n${body}`;
-        })
-        .join('\n\n');
+      .map((n, idx) => {
+        const meta = getNoteMeta(n);
+        const body = htmlToPlainText(n.content);
+        const header = meta.title ? `${idx + 1}. ${meta.title}` : `Note ${idx + 1}`;
+        return `${header}\n${body}`;
+      })
+      .join('\n\n');
     navigator.clipboard.writeText(combined);
     onNotify?.(`Copied all ${orderedNotes.length} notes`);
   }
@@ -697,270 +687,274 @@ export default function IssuesWorkspace({
     if (!filterText.trim()) return true;
     const kw = filterText.toLowerCase();
     return (
-        i.issueName.toLowerCase().includes(kw) ||
-        i.accountName.toLowerCase().includes(kw)
+      i.issueName.toLowerCase().includes(kw) ||
+      i.accountName.toLowerCase().includes(kw)
     );
   });
 
   const allQueriesCollapsed =
-      detail?.queries?.length > 0 && detail.queries.every((q) => collapsedQueries[q.id]);
+    detail?.queries?.length > 0 && detail.queries.every((q) => collapsedQueries[q.id]);
   const allNotesCollapsed =
-      orderedNotes.length > 0 && orderedNotes.every((n) => collapsedNotes[n.id]);
+    orderedNotes.length > 0 && orderedNotes.every((n) => collapsedNotes[n.id]);
 
-  // --- Reusable Section Renderers ---
+  // Smart Split: only render two columns when both sides have content or an active add form
+  const queriesEmpty = detail && detail.queries.length === 0 && !showAddQuery;
+  const notesEmpty = detail && detail.notes.length === 0 && !showAddNote;
+  const shouldUseTrueSplit = layoutMode === 'split' && !queriesEmpty && !notesEmpty;
 
   function renderQueriesSection() {
     if (!detail) return null;
     const isExpandedFocus = layoutMode === 'queries';
 
     return (
-        <section className="iw-pane-section">
-          <div className="iw-pane-head">
-            <div className="row-gap min-w-0">
-              <h3 className="iw-pane-title">SQL Queries</h3>
-              <span className="count-pill">{detail.queries.length}</span>
-            </div>
-            <div className="row-gap shrink-0">
-              {detail.queries.length > 1 && (
-                  <button
-                      type="button"
-                      className="btn-xs"
-                      onClick={toggleAllQueriesCollapse}
-                  >
-                    {allQueriesCollapsed ? 'Expand All' : 'Collapse All'}
-                  </button>
-              )}
-              <button
-                  type="button"
-                  className={`btn-xs ${isExpandedFocus ? 'btn-xs-active' : ''}`}
-                  title={isExpandedFocus ? 'Restore layout' : 'Expand SQL section to full width'}
-                  onClick={() => toggleFocusSection('queries')}
-              >
-                {isExpandedFocus ? '⤡ Restore' : '⤢ Expand'}
-              </button>
-              <button
-                  type="button"
-                  className={`btn btn-sm ${showAddQuery ? 'btn-secondary' : 'btn-primary'}`}
-                  onClick={() => setShowAddQuery((v) => !v)}
-              >
-                {showAddQuery ? 'Close' : '+ Add Query'}
-              </button>
-            </div>
+      <section className="iw-pane-section">
+        <div className="iw-pane-head">
+          <div className="row-gap min-w-0">
+            <h3 className="iw-pane-title">SQL Queries</h3>
+            <span className="count-pill">{detail.queries.length}</span>
           </div>
-
-          <div className="iw-pane-body">
-            {showAddQuery && (
-                <QuerySqlEditor
-                    heading="+ Add SQL Query"
-                    title={queryTitle}
-                    sql={querySql}
-                    onTitleChange={setQueryTitle}
-                    onSqlChange={setQuerySql}
-                    onSubmit={handleAddQuery}
-                    onCancel={() => setShowAddQuery(false)}
-                    submitLabel="Save Query"
-                    saving={savingQuery}
-                />
+          <div className="row-gap shrink-0">
+            {detail.queries.length > 1 && (
+              <button type="button" className="btn-xs" onClick={toggleAllQueriesCollapse}>
+                {allQueriesCollapsed ? 'Expand All' : 'Collapse All'}
+              </button>
             )}
+            <button
+              type="button"
+              className={`btn-xs ${isExpandedFocus ? 'btn-xs-active' : ''}`}
+              title={isExpandedFocus ? 'Restore layout' : 'Expand SQL section to full width'}
+              onClick={() => toggleFocusSection('queries')}
+            >
+              {isExpandedFocus ? '⤡ Restore' : '⤢ Expand'}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${showAddQuery ? 'btn-secondary' : 'btn-primary'}`}
+              onClick={() => setShowAddQuery((v) => !v)}
+            >
+              {showAddQuery ? 'Close' : '+ Add Query'}
+            </button>
+          </div>
+        </div>
 
-            {detail.queries.length === 0 && !showAddQuery && (
-                <div className="iw-empty-strip">
-                  <span className="muted small">No SQL queries attached to this issue.</span>
-                  <button
-                      type="button"
-                      className="btn-xs btn-xs-active"
-                      onClick={() => setShowAddQuery(true)}
-                  >
-                    + Add SQL Query
-                  </button>
-                </div>
-            )}
+        <div className="iw-pane-body">
+          {showAddQuery && (
+            <QuerySqlEditor
+              heading="+ Add SQL Query"
+              title={queryTitle}
+              sql={querySql}
+              onTitleChange={setQueryTitle}
+              onSqlChange={setQuerySql}
+              onSubmit={handleAddQuery}
+              onCancel={() => setShowAddQuery(false)}
+              submitLabel="Save Query"
+              saving={savingQuery}
+            />
+          )}
 
-            <div className="iw-card-stack">
-              {detail.queries.map((q, idx) => {
-                const isEditing = editingQueryId === q.id;
-                const isWrapped = !!wrappedMap[q.id];
-                const isCollapsed = !!collapsedQueries[q.id] && !isEditing;
-                const qVars = varValuesByQuery[q.id] || {};
-                const varList = extractSqlVars(q.sqlText);
-                const hasVars = varList.length > 0;
-                const unfilled = hasVars ? countUnfilledVars(q.sqlText, qVars) : 0;
+          {detail.queries.length === 0 && !showAddQuery && (
+            <div className="iw-empty-strip">
+              <span className="muted small">No SQL queries attached to this issue.</span>
+              <button
+                type="button"
+                className="btn-xs btn-xs-active"
+                onClick={() => setShowAddQuery(true)}
+              >
+                + Add SQL Query
+              </button>
+            </div>
+          )}
 
-                return (
-                    <div
-                        key={q.id}
-                        draggable={!isEditing && armedDragQueryId === q.id}
-                        onDragStart={() => setDraggedQueryId(q.id)}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          if (dragOverQueryId !== q.id) setDragOverQueryId(q.id);
-                        }}
-                        onDragLeave={() => {
-                          if (dragOverQueryId === q.id) setDragOverQueryId(null);
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          handleDropQuery(q.id);
-                        }}
-                        onDragEnd={() => {
-                          setDraggedQueryId(null);
-                          setDragOverQueryId(null);
-                          setArmedDragQueryId(null);
-                        }}
-                        className={`query-card iw-query-card ${isCollapsed ? 'is-collapsed' : ''} ${
-                            draggedQueryId === q.id ? 'dragging' : ''
-                        } ${dragOverQueryId === q.id && draggedQueryId !== q.id ? 'drag-over' : ''}`}
-                    >
-                      {isEditing ? (
-                          <div style={{ padding: 12 }}>
-                            <QuerySqlEditor
-                                title={editQueryTitle}
-                                sql={editQuerySql}
-                                onTitleChange={setEditQueryTitle}
-                                onSqlChange={setEditQuerySql}
-                                onSubmit={() => handleSaveQueryEdit(q.id)}
-                                onCancel={() => setEditingQueryId(null)}
-                                submitLabel="Save Changes"
-                            />
-                          </div>
-                      ) : (
-                          <>
-                            <div
-                                className="query-card-header iw-qhead"
-                                onClick={() => toggleQueryCollapse(q.id)}
-                            >
-                              <div className="row-gap min-w-0">
+          <div className="iw-card-stack">
+            {detail.queries.map((q, idx) => {
+              const isEditing = editingQueryId === q.id;
+              const isWrapped = !!wrappedMap[q.id];
+              const isCollapsed = !!collapsedQueries[q.id] && !isEditing;
+              const qVars = varValuesByQuery[q.id] || {};
+              const varList = extractSqlVars(q.sqlText);
+              const hasVars = varList.length > 0;
+              const unfilled = hasVars ? countUnfilledVars(q.sqlText, qVars) : 0;
+
+              return (
+                <div
+                  key={q.id}
+                  draggable={!isEditing && armedDragQueryId === q.id}
+                  onDragStart={() => setDraggedQueryId(q.id)}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (dragOverQueryId !== q.id) setDragOverQueryId(q.id);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverQueryId === q.id) setDragOverQueryId(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    handleDropQuery(q.id);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedQueryId(null);
+                    setDragOverQueryId(null);
+                    setArmedDragQueryId(null);
+                  }}
+                  className={`query-card iw-query-card ${isCollapsed ? 'is-collapsed' : ''} ${
+                    draggedQueryId === q.id ? 'dragging' : ''
+                  } ${dragOverQueryId === q.id && draggedQueryId !== q.id ? 'drag-over' : ''}`}
+                >
+                  {isEditing ? (
+                    <div style={{ padding: 12 }}>
+                      <QuerySqlEditor
+                        title={editQueryTitle}
+                        sql={editQuerySql}
+                        onTitleChange={setEditQueryTitle}
+                        onSqlChange={setEditQuerySql}
+                        onSubmit={() => handleSaveQueryEdit(q.id)}
+                        onCancel={() => setEditingQueryId(null)}
+                        submitLabel="Save Changes"
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      {/* Clean 2-Row Query Header (never squeezes query title) */}
+                      <div className="iw-qhead-wrap">
+                        <div
+                          className="iw-qhead-title-row"
+                          onClick={() => toggleQueryCollapse(q.id)}
+                        >
                           <span
-                              className="drag-handle"
-                              title="Drag handle to reorder queries"
-                              onMouseDown={() => setArmedDragQueryId(q.id)}
-                              onClick={(e) => e.stopPropagation()}
+                            className="drag-handle"
+                            title="Drag handle to reorder queries"
+                            onMouseDown={() => setArmedDragQueryId(q.id)}
+                            onClick={(e) => e.stopPropagation()}
                           >
                             ⋮⋮
                           </span>
-                                <button
-                                    type="button"
-                                    className="iw-collapse-caret"
-                                    title={isCollapsed ? 'Expand query' : 'Collapse query'}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      toggleQueryCollapse(q.id);
-                                    }}
-                                >
-                                  {isCollapsed ? '▸' : '▾'}
-                                </button>
-                                <span className="sql-badge">#{idx + 1}</span>
-                                {hasVars && (
-                                    <span
-                                        className={`dyn-badge ${unfilled === 0 ? 'iw-dyn-ready' : ''}`}
-                                        title={`${varList.length} dynamic field(s)`}
-                                    >
-                              {unfilled === 0 ? 'READY' : `${varList.length} VAR`}
-                            </span>
-                                )}
-                                <strong className="query-title truncate" title={q.title}>
-                                  {q.title}
-                                </strong>
-                              </div>
+                          <button
+                            type="button"
+                            className="iw-collapse-caret"
+                            title={isCollapsed ? 'Expand query' : 'Collapse query'}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleQueryCollapse(q.id);
+                            }}
+                          >
+                            {isCollapsed ? '▸' : '▾'}
+                          </button>
+                          <span className="sql-badge">#{idx + 1}</span>
+                          <strong className="iw-qhead-title" title={q.title}>
+                            {q.title}
+                          </strong>
+                        </div>
 
-                              <div
-                                  className="row-gap shrink-0"
-                                  onClick={(e) => e.stopPropagation()}
+                        <div
+                          className="iw-qhead-action-row"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="row-gap">
+                            {hasVars && (
+                              <span
+                                className={`dyn-badge ${unfilled === 0 ? 'iw-dyn-ready' : ''}`}
+                                title={`${varList.length} dynamic field(s)`}
                               >
-                                <button
-                                    type="button"
-                                    className={`btn-xs ${
-                                        copiedId === q.id ? 'btn-xs-success' : 'btn-xs-active'
-                                    }`}
-                                    onClick={() => handleCopyQuery(q)}
-                                >
-                                  {copiedId === q.id ? 'Copied ✓' : hasVars ? 'Copy Filled' : 'Copy'}
-                                </button>
-                                {!isCollapsed && (
-                                    <>
-                                      <button
-                                          type="button"
-                                          className="btn-xs"
-                                          onClick={() => handleQuickFormatSavedQuery(q)}
-                                          title="Format & save clean indentation"
-                                      >
-                                        Format
-                                      </button>
-                                      <button
-                                          type="button"
-                                          className={`btn-xs ${isWrapped ? 'btn-xs-active' : ''}`}
-                                          onClick={() =>
-                                              setWrappedMap((prev) => ({ ...prev, [q.id]: !prev[q.id] }))
-                                          }
-                                      >
-                                        Wrap
-                                      </button>
-                                    </>
-                                )}
-                                <button
-                                    type="button"
-                                    className="btn-xs"
-                                    onClick={() =>
-                                        onRequirePassword('Edit SQL Query', () => {
-                                          setCollapsedQueries((prev) => ({ ...prev, [q.id]: false }));
-                                          setEditingQueryId(q.id);
-                                          setEditQueryTitle(q.title);
-                                          setEditQuerySql(q.sqlText);
-                                        })
-                                    }
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                    type="button"
-                                    className="btn-xs danger"
-                                    onClick={() =>
-                                        onRequirePassword(
-                                            'Delete SQL Query',
-                                            () => handleDeleteQuery(q.id),
-                                            true
-                                        )
-                                    }
-                                >
-                                  Delete
-                                </button>
-                              </div>
-                            </div>
-
-                            {isCollapsed ? (
-                                <div
-                                    className="iw-collapsed-preview"
-                                    onClick={() => toggleQueryCollapse(q.id)}
-                                    title="Click to expand SQL"
-                                >
-                                  <code className="truncate">{getSqlPreviewLine(q.sqlText)}</code>
-                                </div>
-                            ) : (
-                                <>
-                                  <QueryVarBar
-                                      sql={q.sqlText}
-                                      values={qVars}
-                                      onChangeValue={(key, val) => setQueryVarValue(q.id, key, val)}
-                                      onClearAll={() => clearQueryVars(q.id)}
-                                      onCopyFilled={() => handleCopyQuery(q)}
-                                      onNotify={onNotify}
-                                  />
-                                  <SqlCodeBlock
-                                      sql={q.sqlText}
-                                      varValues={qVars}
-                                      wrapped={isWrapped}
-                                      onNotify={onNotify}
-                                  />
-                                </>
+                                {unfilled === 0 ? 'READY' : `${varList.length} VAR`}
+                              </span>
                             )}
-                          </>
+                          </div>
+                          <div className="row-gap">
+                            <button
+                              type="button"
+                              className={`btn-xs ${
+                                copiedId === q.id ? 'btn-xs-success' : 'btn-xs-active'
+                              }`}
+                              onClick={() => handleCopyQuery(q)}
+                            >
+                              {copiedId === q.id ? 'Copied ✓' : hasVars ? 'Copy Filled' : 'Copy'}
+                            </button>
+                            {!isCollapsed && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn-xs"
+                                  onClick={() => handleQuickFormatSavedQuery(q)}
+                                  title="Format & save clean indentation"
+                                >
+                                  Format
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`btn-xs ${isWrapped ? 'btn-xs-active' : ''}`}
+                                  onClick={() =>
+                                    setWrappedMap((prev) => ({ ...prev, [q.id]: !prev[q.id] }))
+                                  }
+                                >
+                                  Wrap
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-xs"
+                              onClick={() =>
+                                onRequirePassword('Edit SQL Query', () => {
+                                  setCollapsedQueries((prev) => ({ ...prev, [q.id]: false }));
+                                  setEditingQueryId(q.id);
+                                  setEditQueryTitle(q.title);
+                                  setEditQuerySql(q.sqlText);
+                                })
+                              }
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-xs danger"
+                              onClick={() =>
+                                onRequirePassword(
+                                  'Delete SQL Query',
+                                  () => handleDeleteQuery(q.id),
+                                  true
+                                )
+                              }
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {isCollapsed ? (
+                        <div
+                          className="iw-collapsed-preview"
+                          onClick={() => toggleQueryCollapse(q.id)}
+                          title="Click to expand SQL"
+                        >
+                          <code className="truncate">{getSqlPreviewLine(q.sqlText)}</code>
+                        </div>
+                      ) : (
+                        <>
+                          <QueryVarBar
+                            sql={q.sqlText}
+                            values={qVars}
+                            onChangeValue={(key, val) => setQueryVarValue(q.id, key, val)}
+                            onClearAll={() => clearQueryVars(q.id)}
+                            onCopyFilled={() => handleCopyQuery(q)}
+                            onNotify={onNotify}
+                          />
+                          <SqlCodeBlock
+                            sql={q.sqlText}
+                            varValues={qVars}
+                            wrapped={isWrapped}
+                            onNotify={onNotify}
+                          />
+                        </>
                       )}
-                    </div>
-                );
-              })}
-            </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </div>
-        </section>
+        </div>
+      </section>
     );
   }
 
@@ -969,474 +963,520 @@ export default function IssuesWorkspace({
     const isExpandedFocus = layoutMode === 'notes';
 
     return (
-        <section className="iw-pane-section">
-          <div className="iw-pane-head">
-            <div className="row-gap min-w-0">
-              <h3 className="iw-pane-title">Notes &amp; Steps</h3>
-              <span className="count-pill">{detail.notes.length}</span>
-            </div>
-            <div className="row-gap shrink-0">
-              {detail.notes.length > 1 && (
-                  <button
-                      type="button"
-                      className="btn-xs"
-                      onClick={toggleAllNotesCollapse}
-                  >
-                    {allNotesCollapsed ? 'Expand All' : 'Collapse All'}
-                  </button>
-              )}
-              {detail.notes.length > 0 && (
-                  <button
-                      type="button"
-                      className="btn-xs"
-                      onClick={handleCopyAllNotes}
-                      title="Copy all notes as clean text"
-                  >
-                    Copy All
-                  </button>
-              )}
-              <button
-                  type="button"
-                  className={`btn-xs ${isExpandedFocus ? 'btn-xs-active' : ''}`}
-                  title={isExpandedFocus ? 'Restore layout' : 'Expand Notes section to full width'}
-                  onClick={() => toggleFocusSection('notes')}
-              >
-                {isExpandedFocus ? '⤡ Restore' : '⤢ Expand'}
+      <section className="iw-pane-section">
+        <div className="iw-pane-head">
+          <div className="row-gap min-w-0">
+            <h3 className="iw-pane-title">Notes &amp; Steps</h3>
+            <span className="count-pill">{detail.notes.length}</span>
+          </div>
+          <div className="row-gap shrink-0">
+            {detail.notes.length > 1 && (
+              <button type="button" className="btn-xs" onClick={toggleAllNotesCollapse}>
+                {allNotesCollapsed ? 'Expand All' : 'Collapse All'}
               </button>
+            )}
+            {detail.notes.length > 0 && (
               <button
-                  type="button"
-                  className={`btn btn-sm ${showAddNote ? 'btn-secondary' : 'btn-primary'}`}
-                  onClick={() => setShowAddNote((v) => !v)}
+                type="button"
+                className="btn-xs"
+                onClick={handleCopyAllNotes}
+                title="Copy all notes as clean text"
               >
-                {showAddNote ? 'Close' : '+ Add Note'}
+                Copy All
               </button>
+            )}
+            <button
+              type="button"
+              className={`btn-xs ${isExpandedFocus ? 'btn-xs-active' : ''}`}
+              title={isExpandedFocus ? 'Restore layout' : 'Expand Notes section to full width'}
+              onClick={() => toggleFocusSection('notes')}
+            >
+              {isExpandedFocus ? '⤡ Restore' : '⤢ Expand'}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${showAddNote ? 'btn-secondary' : 'btn-primary'}`}
+              onClick={() => setShowAddNote((v) => !v)}
+            >
+              {showAddNote ? 'Close' : '+ Add Note'}
+            </button>
+          </div>
+        </div>
+
+        <div className="iw-pane-body">
+          {showAddNote && (
+            <NoteEditor
+              submitLabel="Save Note"
+              saving={savingNote}
+              showTemplates
+              onSave={handleCreateNote}
+              onCancel={() => setShowAddNote(false)}
+              onNotify={onNotify}
+            />
+          )}
+
+          {detail.notes.length > 1 && (
+            <div className="notes-filter-bar">
+              <input
+                className="notes-filter-input"
+                placeholder="Filter notes in this issue..."
+                value={noteFilter}
+                onChange={(e) => setNoteFilter(e.target.value)}
+              />
+              <div className="row-gap">
+                <button
+                  type="button"
+                  className={`btn-xs ${noteColorFilter === 'all' ? 'btn-xs-active' : ''}`}
+                  onClick={() => setNoteColorFilter('all')}
+                >
+                  All
+                </button>
+                {NOTE_COLORS.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    className={`color-dot ${noteColorFilter === c.key ? 'active' : ''}`}
+                    style={{ background: c.swatch }}
+                    title={`Filter: ${c.label}`}
+                    onClick={() =>
+                      setNoteColorFilter((curr) => (curr === c.key ? 'all' : c.key))
+                    }
+                  />
+                ))}
+              </div>
             </div>
+          )}
+
+          <div className="notes-stack">
+            {visibleNotes.map((n, idx) => (
+              <NoteCard
+                key={n.id}
+                note={n}
+                index={idx}
+                collapsed={!!collapsedNotes[n.id]}
+                onToggleCollapse={() =>
+                  setCollapsedNotes((prev) => ({ ...prev, [n.id]: !prev[n.id] }))
+                }
+                isDragging={draggedNoteId === n.id}
+                isDragOver={dragOverNoteId === n.id && draggedNoteId !== n.id}
+                onDragStart={() => setDraggedNoteId(n.id)}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (dragOverNoteId !== n.id) setDragOverNoteId(n.id);
+                }}
+                onDragLeave={() => {
+                  if (dragOverNoteId === n.id) setDragOverNoteId(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleDropNote(n.id);
+                }}
+                onDragEnd={() => {
+                  setDraggedNoteId(null);
+                  setDragOverNoteId(null);
+                }}
+                onSave={handleSaveNoteEdit}
+                onQuickUpdate={handleQuickUpdateNote}
+                onDelete={handleDeleteNote}
+                onNotify={onNotify}
+                onRequirePassword={onRequirePassword}
+              />
+            ))}
           </div>
 
-          <div className="iw-pane-body">
-            {showAddNote && (
-                <NoteEditor
-                    submitLabel="Save Note"
-                    saving={savingNote}
-                    showTemplates
-                    onSave={handleCreateNote}
-                    onCancel={() => setShowAddNote(false)}
-                    onNotify={onNotify}
-                />
-            )}
-
-            {detail.notes.length > 1 && (
-                <div className="notes-filter-bar">
-                  <input
-                      className="notes-filter-input"
-                      placeholder="Filter notes in this issue..."
-                      value={noteFilter}
-                      onChange={(e) => setNoteFilter(e.target.value)}
-                  />
-                  <div className="row-gap">
-                    <button
-                        type="button"
-                        className={`btn-xs ${noteColorFilter === 'all' ? 'btn-xs-active' : ''}`}
-                        onClick={() => setNoteColorFilter('all')}
-                    >
-                      All
-                    </button>
-                    {NOTE_COLORS.map((c) => (
-                        <button
-                            key={c.key}
-                            type="button"
-                            className={`color-dot ${noteColorFilter === c.key ? 'active' : ''}`}
-                            style={{ background: c.swatch }}
-                            title={`Filter: ${c.label}`}
-                            onClick={() =>
-                                setNoteColorFilter((curr) => (curr === c.key ? 'all' : c.key))
-                            }
-                        />
-                    ))}
-                  </div>
-                </div>
-            )}
-
-            <div className="notes-stack">
-              {visibleNotes.map((n, idx) => (
-                  <NoteCard
-                      key={n.id}
-                      note={n}
-                      index={idx}
-                      collapsed={!!collapsedNotes[n.id]}
-                      onToggleCollapse={() =>
-                          setCollapsedNotes((prev) => ({ ...prev, [n.id]: !prev[n.id] }))
-                      }
-                      isDragging={draggedNoteId === n.id}
-                      isDragOver={dragOverNoteId === n.id && draggedNoteId !== n.id}
-                      onDragStart={() => setDraggedNoteId(n.id)}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        if (dragOverNoteId !== n.id) setDragOverNoteId(n.id);
-                      }}
-                      onDragLeave={() => {
-                        if (dragOverNoteId === n.id) setDragOverNoteId(null);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        handleDropNote(n.id);
-                      }}
-                      onDragEnd={() => {
-                        setDraggedNoteId(null);
-                        setDragOverNoteId(null);
-                      }}
-                      onSave={handleSaveNoteEdit}
-                      onQuickUpdate={handleQuickUpdateNote}
-                      onDelete={handleDeleteNote}
-                      onNotify={onNotify}
-                      onRequirePassword={onRequirePassword}
-                  />
-              ))}
-            </div>
-
-            {!showAddNote && detail.notes.length === 0 && (
-                <div className="iw-empty-strip">
+          {!showAddNote && detail.notes.length === 0 && (
+            <div className="iw-empty-strip">
               <span className="muted small">
                 No notes yet—add steps, payer IDs, IPs, or checklists.
               </span>
-                  <button
-                      type="button"
-                      className="btn-xs btn-xs-active"
-                      onClick={() => setShowAddNote(true)}
-                  >
-                    + Add First Note
-                  </button>
-                </div>
-            )}
+              <button
+                type="button"
+                className="btn-xs btn-xs-active"
+                onClick={() => setShowAddNote(true)}
+              >
+                + Add First Note
+              </button>
+            </div>
+          )}
 
-            {detail.notes.length > 0 && visibleNotes.length === 0 && (
-                <p className="muted small">No notes match your filter.</p>
-            )}
-          </div>
-        </section>
+          {detail.notes.length > 0 && visibleNotes.length === 0 && (
+            <p className="muted small">No notes match your filter.</p>
+          )}
+        </div>
+      </section>
     );
   }
 
   const firstSection =
-      sectionOrder === 'queries-first' ? renderQueriesSection() : renderNotesSection();
+    sectionOrder === 'queries-first' ? renderQueriesSection() : renderNotesSection();
   const secondSection =
-      sectionOrder === 'queries-first' ? renderNotesSection() : renderQueriesSection();
+    sectionOrder === 'queries-first' ? renderNotesSection() : renderQueriesSection();
 
   return (
-      <div
-          className={`split-layout iw-shell ${isResizing || isSplitting ? 'resizing' : ''}`}
-          style={{
-            gridTemplateColumns: sidebarHidden ? '1fr' : `${sidebarWidth}px 6px 1fr`
-          }}
-      >
-        {!sidebarHidden && (
-            <>
-              <aside className="sidebar">
-                <div className="sidebar-top">
-                  <div className="row-between">
-                    <span className="sidebar-label">Issues ({issues.length})</span>
-                    <div className="row-gap">
+    <div
+      className={`split-layout iw-shell ${isResizing || isSplitting ? 'resizing' : ''}`}
+      style={{
+        gridTemplateColumns: sidebarHidden ? '1fr' : `${sidebarWidth}px 6px 1fr`
+      }}
+    >
+      {!sidebarHidden && (
+        <>
+          <aside className="sidebar">
+            <div className="sidebar-top">
+              <div className="row-between">
+                <span className="sidebar-label">Issues ({issues.length})</span>
+                <div className="row-gap">
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    title="Hide sidebar for wider workspace"
+                    onClick={toggleSidebar}
+                  >
+                    ◀
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setShowNewIssue((v) => !v)}
+                  >
+                    {showNewIssue ? 'Close' : '+ New Issue'}
+                  </button>
+                </div>
+              </div>
+
+              {showNewIssue && (
+                <form className="card-form compact-form" onSubmit={handleCreateIssue}>
+                  <input
+                    autoFocus
+                    placeholder="Account name (e.g. wmc, CareFirst)"
+                    value={accountName}
+                    onChange={(e) => setAccountName(e.target.value)}
+                    required
+                  />
+                  <input
+                    placeholder="Issue title"
+                    value={issueName}
+                    onChange={(e) => setIssueName(e.target.value)}
+                    required
+                  />
+                  <button className="btn btn-primary" type="submit" disabled={savingIssue}>
+                    {savingIssue ? 'Adding...' : 'Add Issue'}
+                  </button>
+                </form>
+              )}
+
+              {issues.length > 0 && (
+                <input
+                  className="sidebar-search"
+                  placeholder="Filter issues or account..."
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                />
+              )}
+            </div>
+
+            <div className="issue-list">
+              {filteredIssues.map((issue) => (
+                <button
+                  key={issue.id}
+                  type="button"
+                  className={`issue-item ${detail?.id === issue.id ? 'selected' : ''}`}
+                  onClick={() => onSelectIssue(issue.id)}
+                >
+                  <div className="issue-item-title">{issue.issueName}</div>
+                  <div className="issue-item-meta">
+                    <span className="account-tag">{issue.accountName}</span>
+                    <span>{issue.issueDate}</span>
+                  </div>
+                </button>
+              ))}
+              {filteredIssues.length === 0 && (
+                <p className="muted small" style={{ padding: '12px 4px' }}>
+                  {issues.length === 0 ? 'No issues logged yet.' : 'No issues match your filter.'}
+                </p>
+              )}
+            </div>
+          </aside>
+
+          <div
+            className="resizer"
+            title="Drag to resize sidebar"
+            onMouseDown={startSidebarResize}
+          />
+        </>
+      )}
+
+      <main className="iw-detail-pane">
+        {loadingDetail && !detail ? (
+          <div className="empty-state muted">Loading issue...</div>
+        ) : !detail ? (
+          <div className="empty-state">
+            {sidebarHidden && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={toggleSidebar}>
+                ▶ Show Issues ({issues.length})
+              </button>
+            )}
+            <p className="muted">Select an issue from the left or create a new one.</p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                if (sidebarHidden) toggleSidebar();
+                setShowNewIssue(true);
+              }}
+            >
+              + New Issue
+            </button>
+          </div>
+        ) : (
+          <div className="iw-detail-wrap">
+            {editingIssue ? (
+              <form className="card-form iw-edit-issue-form" onSubmit={handleSaveIssueEdit}>
+                <h4>Edit Issue</h4>
+                <div className="grid-2">
+                  <input
+                    value={editAccName}
+                    onChange={(e) => setEditAccName(e.target.value)}
+                    placeholder="Account name"
+                    required
+                  />
+                  <input
+                    type="date"
+                    value={editIssDate}
+                    onChange={(e) => setEditIssDate(e.target.value)}
+                  />
+                </div>
+                <input
+                  value={editIssName}
+                  onChange={(e) => setEditIssName(e.target.value)}
+                  placeholder="Issue title"
+                  required
+                />
+                <div className="row-gap">
+                  <button className="btn btn-primary btn-sm" type="submit">
+                    Save
+                  </button>
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    type="button"
+                    onClick={() => setEditingIssue(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <header className="iw-header">
+                <div className="iw-header-top">
+                  <div className="row-gap min-w-0">
+                    {sidebarHidden && (
                       <button
-                          type="button"
-                          className="btn-xs"
-                          title="Hide sidebar for wider workspace"
-                          onClick={toggleSidebar}
+                        type="button"
+                        className="btn btn-secondary btn-sm shrink-0"
+                        onClick={toggleSidebar}
+                        title="Show Issues Sidebar"
                       >
-                        ◀
+                        ▶ Issues ({issues.length})
                       </button>
-                      <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => setShowNewIssue((v) => !v)}
-                      >
-                        {showNewIssue ? 'Close' : '+ New Issue'}
-                      </button>
-                    </div>
+                    )}
+                    <h2
+                      className="iw-title"
+                      title="Click to copy issue title"
+                      onClick={() => copyQuick(detail.issueName, 'Title copied')}
+                    >
+                      {detail.issueName}
+                    </h2>
                   </div>
 
-                  {showNewIssue && (
-                      <form className="card-form compact-form" onSubmit={handleCreateIssue}>
-                        <input
-                            autoFocus
-                            placeholder="Account name (e.g. wmc, CareFirst)"
-                            value={accountName}
-                            onChange={(e) => setAccountName(e.target.value)}
-                            required
-                        />
-                        <input
-                            placeholder="Issue title"
-                            value={issueName}
-                            onChange={(e) => setIssueName(e.target.value)}
-                            required
-                        />
-                        <button className="btn btn-primary" type="submit" disabled={savingIssue}>
-                          {savingIssue ? 'Adding...' : 'Add Issue'}
-                        </button>
-                      </form>
-                  )}
-
-                  {issues.length > 0 && (
-                      <input
-                          className="sidebar-search"
-                          placeholder="Filter issues or account..."
-                          value={filterText}
-                          onChange={(e) => setFilterText(e.target.value)}
-                      />
-                  )}
-                </div>
-
-                <div className="issue-list">
-                  {filteredIssues.map((issue) => (
-                      <button
-                          key={issue.id}
-                          type="button"
-                          className={`issue-item ${detail?.id === issue.id ? 'selected' : ''}`}
-                          onClick={() => onSelectIssue(issue.id)}
-                      >
-                        <div className="issue-item-title">{issue.issueName}</div>
-                        <div className="issue-item-meta">
-                          <span className="account-tag">{issue.accountName}</span>
-                          <span>{issue.issueDate}</span>
-                        </div>
-                      </button>
-                  ))}
-                  {filteredIssues.length === 0 && (
-                      <p className="muted small" style={{ padding: '12px 4px' }}>
-                        {issues.length === 0 ? 'No issues logged yet.' : 'No issues match your filter.'}
-                      </p>
-                  )}
-                </div>
-              </aside>
-
-              <div
-                  className="resizer"
-                  title="Drag to resize sidebar"
-                  onMouseDown={startSidebarResize}
-              />
-            </>
-        )}
-
-        <main className="iw-detail-pane">
-          {loadingDetail && !detail ? (
-              <div className="empty-state muted">Loading issue...</div>
-          ) : !detail ? (
-              <div className="empty-state">
-                {sidebarHidden && (
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={toggleSidebar}>
-                      ▶ Show Issues ({issues.length})
-                    </button>
-                )}
-                <p className="muted">Select an issue from the left or create a new one.</p>
-                <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => {
-                      if (sidebarHidden) toggleSidebar();
-                      setShowNewIssue(true);
-                    }}
-                >
-                  + New Issue
-                </button>
-              </div>
-          ) : (
-              <div className="iw-detail-wrap">
-                {/* Sticky Issue Header + Workspace Layout Controls */}
-                {editingIssue ? (
-                    <form className="card-form iw-edit-issue-form" onSubmit={handleSaveIssueEdit}>
-                      <h4>Edit Issue</h4>
-                      <div className="grid-2">
-                        <input
-                            value={editAccName}
-                            onChange={(e) => setEditAccName(e.target.value)}
-                            placeholder="Account name"
-                            required
-                        />
-                        <input
-                            type="date"
-                            value={editIssDate}
-                            onChange={(e) => setEditIssDate(e.target.value)}
-                        />
-                      </div>
-                      <input
-                          value={editIssName}
-                          onChange={(e) => setEditIssName(e.target.value)}
-                          placeholder="Issue title"
-                          required
-                      />
-                      <div className="row-gap">
-                        <button className="btn btn-primary btn-sm" type="submit">
-                          Save
-                        </button>
-                        <button
-                            className="btn btn-secondary btn-sm"
-                            type="button"
-                            onClick={() => setEditingIssue(false)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
-                ) : (
-                    <header className="iw-header">
-                      <div className="iw-header-top">
-                        <div className="row-gap min-w-0">
-                          {sidebarHidden && (
-                              <button
-                                  type="button"
-                                  className="btn btn-secondary btn-sm shrink-0"
-                                  onClick={toggleSidebar}
-                                  title="Show Issues Sidebar"
-                              >
-                                ▶ Issues ({issues.length})
-                              </button>
-                          )}
-                          <h2
-                              className="iw-title"
-                              title="Click to copy issue title"
-                              onClick={() => copyQuick(detail.issueName, 'Title copied')}
-                          >
-                            {detail.issueName}
-                          </h2>
-                        </div>
-
-                        <div className="row-gap shrink-0">
-                          <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() =>
-                                  onRequirePassword('Edit Issue', () => {
-                                    setEditAccName(detail.accountName);
-                                    setEditIssName(detail.issueName);
-                                    setEditIssDate(detail.issueDate);
-                                    setEditingIssue(true);
-                                  })
-                              }
-                          >
-                            Edit
-                          </button>
-                          <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              onClick={() =>
-                                  onRequirePassword(
-                                      'Delete Issue & All Attached Queries/Notes',
-                                      () => handleDeleteIssue(detail.id),
-                                      true
-                                  )
-                              }
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="iw-header-bar">
-                        <div className="meta-row">
-                          <button
-                              type="button"
-                              className="meta-chip iw-copy-chip"
-                              title="Click to copy account name"
-                              onClick={() => copyQuick(detail.accountName, 'Account copied')}
-                          >
-                            Account: <strong>{detail.accountName}</strong>
-                          </button>
-                          <button
-                              type="button"
-                              className="meta-chip iw-copy-chip"
-                              title="Click to copy date"
-                              onClick={() => copyQuick(detail.issueDate, 'Date copied')}
-                          >
-                            Date: {detail.issueDate}
-                          </button>
-                        </div>
-
-                        <div className="iw-view-controls">
-                          <div className="iw-seg" role="tablist" aria-label="Workspace view">
-                            <button
-                                type="button"
-                                className={`iw-seg-btn ${layoutMode === 'split' ? 'active' : ''}`}
-                                onClick={() => changeLayoutMode('split')}
-                                title="Side-by-side Queries & Notes"
-                            >
-                              Split
-                            </button>
-                            <button
-                                type="button"
-                                className={`iw-seg-btn ${layoutMode === 'stacked' ? 'active' : ''}`}
-                                onClick={() => changeLayoutMode('stacked')}
-                                title="Vertical stacked view"
-                            >
-                              Stacked
-                            </button>
-                            <button
-                                type="button"
-                                className={`iw-seg-btn ${layoutMode === 'notes' ? 'active' : ''}`}
-                                onClick={() => changeLayoutMode('notes')}
-                                title="Full-width Notes view"
-                            >
-                              Notes ({detail.notes.length})
-                            </button>
-                            <button
-                                type="button"
-                                className={`iw-seg-btn ${layoutMode === 'queries' ? 'active' : ''}`}
-                                onClick={() => changeLayoutMode('queries')}
-                                title="Full-width Queries view"
-                            >
-                              Queries ({detail.queries.length})
-                            </button>
-                          </div>
-
-                          {(layoutMode === 'split' || layoutMode === 'stacked') && (
-                              <button
-                                  type="button"
-                                  className="btn-xs"
-                                  onClick={toggleSectionOrder}
-                                  title="Swap Queries and Notes position"
-                              >
-                                ⇅ Swap
-                              </button>
-                          )}
-                        </div>
-                      </div>
-                    </header>
-                )}
-
-                {/* Dynamic Workspace Body */}
-                {layoutMode === 'split' && (
-                    <div
-                        ref={splitContainerRef}
-                        className="iw-split-panes"
-                        style={{
-                          gridTemplateColumns: `${splitRatio}% 8px minmax(0, 1fr)`
-                        }}
+                  <div className="row-gap shrink-0">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() =>
+                        onRequirePassword('Edit Issue', () => {
+                          setEditAccName(detail.accountName);
+                          setEditIssName(detail.issueName);
+                          setEditIssDate(detail.issueDate);
+                          setEditingIssue(true);
+                        })
+                      }
                     >
-                      <div className="iw-split-col">{firstSection}</div>
-                      <div
-                          className="iw-inner-resizer"
-                          title="Drag to resize Notes & Queries panes"
-                          onMouseDown={startSplitResize}
-                      />
-                      <div className="iw-split-col">{secondSection}</div>
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() =>
+                        onRequirePassword(
+                          'Delete Issue & All Attached Queries/Notes',
+                          () => handleDeleteIssue(detail.id),
+                          true
+                        )
+                      }
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+
+                <div className="iw-header-bar">
+                  <div className="meta-row">
+                    <button
+                      type="button"
+                      className="meta-chip iw-copy-chip"
+                      title="Click to copy account name"
+                      onClick={() => copyQuick(detail.accountName, 'Account copied')}
+                    >
+                      Account: <strong>{detail.accountName}</strong>
+                    </button>
+                    <button
+                      type="button"
+                      className="meta-chip iw-copy-chip"
+                      title="Click to copy date"
+                      onClick={() => copyQuick(detail.issueDate, 'Date copied')}
+                    >
+                      Date: {detail.issueDate}
+                    </button>
+                  </div>
+
+                  <div className="iw-view-controls">
+                    <div className="iw-seg" role="tablist" aria-label="Workspace view">
+                      <button
+                        type="button"
+                        className={`iw-seg-btn ${layoutMode === 'split' ? 'active' : ''}`}
+                        onClick={() => changeLayoutMode('split')}
+                        title="Smart Side-by-Side (auto-expands if one side is empty)"
+                      >
+                        Split
+                      </button>
+                      <button
+                        type="button"
+                        className={`iw-seg-btn ${layoutMode === 'stacked' ? 'active' : ''}`}
+                        onClick={() => changeLayoutMode('stacked')}
+                        title="Vertical stacked view"
+                      >
+                        Stacked
+                      </button>
+                      <button
+                        type="button"
+                        className={`iw-seg-btn ${layoutMode === 'notes' ? 'active' : ''}`}
+                        onClick={() => changeLayoutMode('notes')}
+                        title="Full-width Notes view"
+                      >
+                        Notes ({detail.notes.length})
+                      </button>
+                      <button
+                        type="button"
+                        className={`iw-seg-btn ${layoutMode === 'queries' ? 'active' : ''}`}
+                        onClick={() => changeLayoutMode('queries')}
+                        title="Full-width Queries view"
+                      >
+                        Queries ({detail.queries.length})
+                      </button>
                     </div>
-                )}
 
-                {layoutMode === 'stacked' && (
-                    <div className="iw-stacked-wrap">
-                      {firstSection}
-                      {secondSection}
+                    {(shouldUseTrueSplit || layoutMode === 'stacked') && (
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={toggleSectionOrder}
+                        title="Swap Queries and Notes position"
+                      >
+                        ⇅ Swap
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </header>
+            )}
+
+            {/* Smart Split: Two columns when both sides exist; full-width when one side is empty */}
+            {layoutMode === 'split' && shouldUseTrueSplit && (
+              <div
+                ref={splitContainerRef}
+                className="iw-split-panes"
+                style={{
+                  gridTemplateColumns: `${splitRatio}% 8px minmax(0, 1fr)`
+                }}
+              >
+                <div className="iw-split-col">{firstSection}</div>
+                <div
+                  className="iw-inner-resizer"
+                  title="Drag to resize Notes & Queries panes"
+                  onMouseDown={startSplitResize}
+                />
+                <div className="iw-split-col">{secondSection}</div>
+              </div>
+            )}
+
+            {layoutMode === 'split' && !shouldUseTrueSplit && (
+              <div className="iw-smart-single">
+                {queriesEmpty && !notesEmpty && (
+                  <>
+                    <div className="iw-empty-compact-bar">
+                      <div className="row-gap">
+                        <span className="iw-compact-label">SQL Queries</span>
+                        <span className="count-pill">0</span>
+                        <span className="muted small">No queries attached — showing Notes full width</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setShowAddQuery(true)}
+                      >
+                        + Add Query
+                      </button>
                     </div>
+                    {renderNotesSection()}
+                  </>
                 )}
 
-                {layoutMode === 'notes' && (
-                    <div className="iw-focus-wrap">{renderNotesSection()}</div>
+                {notesEmpty && !queriesEmpty && (
+                  <>
+                    <div className="iw-empty-compact-bar">
+                      <div className="row-gap">
+                        <span className="iw-compact-label">Notes &amp; Steps</span>
+                        <span className="count-pill">0</span>
+                        <span className="muted small">No notes attached — showing SQL Queries full width</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setShowAddNote(true)}
+                      >
+                        + Add Note
+                      </button>
+                    </div>
+                    {renderQueriesSection()}
+                  </>
                 )}
 
-                {layoutMode === 'queries' && (
-                    <div className="iw-focus-wrap">{renderQueriesSection()}</div>
+                {queriesEmpty && notesEmpty && (
+                  <div className="iw-stacked-inner">
+                    {renderQueriesSection()}
+                    {renderNotesSection()}
+                  </div>
                 )}
               </div>
-          )}
-        </main>
-      </div>
+            )}
+
+            {layoutMode === 'stacked' && (
+              <div className="iw-stacked-wrap">
+                {firstSection}
+                {secondSection}
+              </div>
+            )}
+
+            {layoutMode === 'notes' && (
+              <div className="iw-focus-wrap">{renderNotesSection()}</div>
+            )}
+
+            {layoutMode === 'queries' && (
+              <div className="iw-focus-wrap">{renderQueriesSection()}</div>
+            )}
+          </div>
+        )}
+      </main>
+    </div>
   );
 }
